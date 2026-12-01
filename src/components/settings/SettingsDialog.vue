@@ -347,6 +347,7 @@ function reset(): void {
         connectionsPaneWidth: defaults.connectionsPaneWidth,
         inspectorPaneWidth: defaults.inspectorPaneWidth,
         assistantPaneWidth: defaults.assistantPaneWidth,
+        taskDrawerWidth: defaults.taskDrawerWidth,
         taskDrawerHeight: defaults.taskDrawerHeight,
         fileBrowserHeight: defaults.fileBrowserHeight,
         fileBrowserWidth: defaults.fileBrowserWidth,

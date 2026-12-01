@@ -4776,7 +4776,7 @@ where
     R: Read,
     W: Write,
 {
-    let mut buffer = [0_u8; 64 * 1024];
+    let mut buffer = vec![0_u8; 64 * 1024];
     let mut copied = 0_u64;
     loop {
         control.check_cancelled()?;

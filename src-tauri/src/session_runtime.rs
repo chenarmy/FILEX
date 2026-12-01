@@ -7541,7 +7541,7 @@ where
     R: AsyncRead + Unpin,
 {
     let mut hasher = Sha256::new();
-    let mut buffer = [0_u8; FILE_CHECKSUM_BUFFER_BYTES];
+    let mut buffer = vec![0_u8; FILE_CHECKSUM_BUFFER_BYTES];
     let mut total_bytes = 0_u64;
     loop {
         let read = tokio::select! {
@@ -9855,7 +9855,7 @@ where
     R: AsyncRead + Unpin + ?Sized,
     W: AsyncWrite + Unpin + ?Sized,
 {
-    let mut buffer = [0_u8; 64 * 1024];
+    let mut buffer = vec![0_u8; 64 * 1024];
     let mut copied = 0_u64;
     loop {
         let read = tokio::select! {
@@ -10878,5 +10878,50 @@ mod tests {
             Some("128M")
         );
         assert!(partial_usage.partial);
+    }
+
+    #[test]
+    fn copy_and_checksum_futures_stay_compact_for_windows_stack_budget() {
+        fn future_size<A, F: std::future::Future>(_: impl FnOnce(A) -> F) -> usize {
+            std::mem::size_of::<F>()
+        }
+
+        let copy_stream_size = future_size(
+            |(reader, writer, token): (
+                &mut tokio::io::Empty,
+                &mut tokio::io::Sink,
+                &tokio_util::sync::CancellationToken,
+            )| super::copy_stream_cancellable(reader, writer, token),
+        );
+        let hash_reader_size = future_size(
+            |(reader, token): (&mut tokio::io::Empty, &tokio_util::sync::CancellationToken)| {
+                super::hash_reader(reader, token)
+            },
+        );
+        let copy_remote_size = future_size(
+            |(runtime, control): (&super::SessionRuntime, &super::CopyOperationControl)| {
+                runtime.copy_remote_entry("session", "/src", "/dst", "name", false, None, control)
+            },
+        );
+        let checksum_size = future_size(|runtime: &super::SessionRuntime| {
+            runtime.compare_file_checksums("op", "session", "/local", "/remote")
+        });
+
+        assert!(
+            copy_stream_size <= 4 * 1024,
+            "copy_stream_cancellable future too large: {copy_stream_size} bytes"
+        );
+        assert!(
+            hash_reader_size <= 4 * 1024,
+            "hash_reader future too large: {hash_reader_size} bytes"
+        );
+        assert!(
+            copy_remote_size <= 16 * 1024,
+            "copy_remote_entry future too large: {copy_remote_size} bytes"
+        );
+        assert!(
+            checksum_size <= 16 * 1024,
+            "compare_file_checksums future too large: {checksum_size} bytes"
+        );
     }
 }

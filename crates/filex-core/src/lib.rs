@@ -206,7 +206,8 @@ pub fn default_safe_settings() -> SafeSettings {
         connections_pane_width: 244,
         inspector_pane_width: 286,
         assistant_pane_width: 360,
-        task_drawer_height: 240,
+        task_drawer_width: 720,
+        task_drawer_height: 260,
         host_panel_open: false,
         file_browser_open: true,
         follow_terminal_cwd: true,
@@ -278,7 +279,8 @@ fn validate_safe_settings(settings: &SafeSettings) -> Result<(), AppError> {
         && (180..=420).contains(&settings.connections_pane_width)
         && (220..=760).contains(&settings.inspector_pane_width)
         && (300..=520).contains(&settings.assistant_pane_width)
-        && (96..=360).contains(&settings.task_drawer_height)
+        && (420..=2400).contains(&settings.task_drawer_width)
+        && (96..=1600).contains(&settings.task_drawer_height)
         && (200..=420).contains(&settings.host_panel_width)
         && settings.file_browser_height >= 160
         && ["bottom", "right"].contains(&settings.file_browser_position.as_str())
@@ -2268,7 +2270,8 @@ mod tests {
             "assistantPaneWidth".to_owned(),
             serde_json::json!(412.666656),
         );
-        object.insert("taskDrawerHeight".to_owned(), serde_json::json!(156.25));
+        object.insert("taskDrawerWidth".to_owned(), serde_json::json!(842.6));
+        object.insert("taskDrawerHeight".to_owned(), serde_json::json!(480.25));
         object.insert("hostPanelWidth".to_owned(), serde_json::json!(280.8));
         object.insert("fileBrowserHeight".to_owned(), serde_json::json!(260.75));
         object.insert("fileBrowserPosition".to_owned(), serde_json::json!("right"));
@@ -2279,7 +2282,8 @@ mod tests {
         assert_eq!(decoded.connections_pane_width, 244);
         assert_eq!(decoded.inspector_pane_width, 287);
         assert_eq!(decoded.assistant_pane_width, 413);
-        assert_eq!(decoded.task_drawer_height, 156);
+        assert_eq!(decoded.task_drawer_width, 843);
+        assert_eq!(decoded.task_drawer_height, 480);
         assert_eq!(decoded.host_panel_width, 281);
         assert_eq!(decoded.file_browser_height, 261);
         assert_eq!(decoded.file_browser_position, "right");
@@ -2297,6 +2301,10 @@ mod tests {
         invalid_width.file_browser_width = 100;
         assert!(service.save(invalid_width).is_err());
 
+        let mut invalid_task_drawer_width = default_safe_settings();
+        invalid_task_drawer_width.task_drawer_width = 200;
+        assert!(service.save(invalid_task_drawer_width).is_err());
+
         let mut legacy_payload =
             serde_json::to_value(default_safe_settings()).expect("settings to json");
         let legacy_object = legacy_payload
@@ -2304,10 +2312,12 @@ mod tests {
             .expect("settings json object");
         legacy_object.remove("fileBrowserPosition");
         legacy_object.remove("fileBrowserWidth");
+        legacy_object.remove("taskDrawerWidth");
         let legacy_decoded: SafeSettings =
             serde_json::from_value(legacy_payload).expect("legacy payload decodes with defaults");
         assert_eq!(legacy_decoded.file_browser_position, "bottom");
         assert_eq!(legacy_decoded.file_browser_width, 420);
+        assert_eq!(legacy_decoded.task_drawer_width, 720);
 
         let mut negative = serde_json::to_value(default_safe_settings()).expect("settings to json");
         negative

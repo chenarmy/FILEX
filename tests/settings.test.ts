@@ -31,6 +31,8 @@ describe('safe settings repository', () => {
     expect(defaultSafeSettings.uiFontFamily).toBe(defaultUiFontFamily);
     expect(defaultSafeSettings.uiFontFamily).toContain('HarmonyOS Sans SC');
     expect(defaultSafeSettings.assistantPaneWidth).toBe(360);
+    expect(defaultSafeSettings.taskDrawerWidth).toBe(720);
+    expect(defaultSafeSettings.taskDrawerHeight).toBe(260);
     expect(defaultSafeSettings.followTerminalCwd).toBe(true);
     expect(defaultSafeSettings.fileBrowserPosition).toBe('bottom');
     expect(defaultSafeSettings.fileBrowserWidth).toBe(420);
@@ -87,6 +89,8 @@ describe('safe settings repository', () => {
       fileBrowserPosition: 'invalid',
       fileBrowserWidth: 50,
       assistantPaneWidth: 9,
+      taskDrawerWidth: 100,
+      taskDrawerHeight: 5000,
       focusMode: true,
       followTerminalCwd: 'yes',
       detailsPaneOpen: 1,
@@ -98,6 +102,8 @@ describe('safe settings repository', () => {
       fileBrowserPosition: 'bottom',
       fileBrowserWidth: 260,
       assistantPaneWidth: 300,
+      taskDrawerWidth: 420,
+      taskDrawerHeight: 1600,
       focusMode: true,
       followTerminalCwd: true,
       detailsPaneOpen: false,
@@ -201,7 +207,8 @@ describe('safe settings repository', () => {
       connectionsPaneWidth: 244.4,
       inspectorPaneWidth: 286.6,
       assistantPaneWidth: 412.6666564941406,
-      taskDrawerHeight: 180.25,
+      taskDrawerWidth: 842.6,
+      taskDrawerHeight: 480.25,
       hostPanelWidth: 260.8,
       fileBrowserHeight: 240.75,
       fileBrowserPosition: 'right',
@@ -217,7 +224,8 @@ describe('safe settings repository', () => {
         connectionsPaneWidth: 244,
         inspectorPaneWidth: 287,
         assistantPaneWidth: 413,
-        taskDrawerHeight: 180,
+        taskDrawerWidth: 843,
+        taskDrawerHeight: 480,
         hostPanelWidth: 261,
         fileBrowserHeight: 241,
         fileBrowserPosition: 'right',

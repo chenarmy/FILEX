@@ -152,6 +152,11 @@ pub struct SafeSettings {
         deserialize_with = "deserialize_rounded_u16"
     )]
     pub assistant_pane_width: u16,
+    #[serde(
+        default = "default_task_drawer_width",
+        deserialize_with = "deserialize_rounded_u16"
+    )]
+    pub task_drawer_width: u16,
     #[serde(deserialize_with = "deserialize_rounded_u16")]
     pub task_drawer_height: u16,
     #[serde(default = "default_host_panel_open")]
@@ -238,6 +243,10 @@ fn default_host_panel_width() -> u16 {
 
 fn default_assistant_pane_width() -> u16 {
     360
+}
+
+fn default_task_drawer_width() -> u16 {
+    720
 }
 
 fn default_file_browser_height() -> u16 {

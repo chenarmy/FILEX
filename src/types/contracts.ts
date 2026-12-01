@@ -851,6 +851,7 @@ export interface SafeSettings {
   connectionsPaneWidth: number;
   inspectorPaneWidth: number;
   assistantPaneWidth: number;
+  taskDrawerWidth: number;
   taskDrawerHeight: number;
   hostPanelOpen: boolean;
   fileBrowserOpen: boolean;

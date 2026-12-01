@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -12,6 +12,8 @@ import {
   Layers,
   ListTree,
   Loader2,
+  Maximize2,
+  Minimize2,
   Network,
   OctagonX,
   Pause,
@@ -24,6 +26,17 @@ import {
   XCircle,
 } from 'lucide-vue-next';
 import { hasCapability } from '@/domain/sessionCapabilities';
+import {
+  clampTaskDrawerHeight,
+  clampTaskDrawerWidth,
+  computeKeyboardResizeDimensions,
+  computePointerResizeDimensions,
+  maxTaskDrawerViewportHeight,
+  maxTaskDrawerViewportWidth,
+  type TaskDrawerDimensions,
+  type TaskDrawerResizeMode,
+  type TaskDrawerViewport,
+} from '@/domain/taskDrawerResize';
 import { canResumeTransferTask, resumeStateLabelKey } from '@/domain/transferResume';
 import { formatTransferBytes, formatTransferSpeed } from '@/domain/transferSpeed';
 import { t } from '@/i18n';
@@ -395,44 +408,159 @@ async function startJob(): Promise<void> {
   }
 }
 
-function beginResize(event: PointerEvent): void {
+const drawerRef = ref<HTMLElement | null>(null);
+const expanded = ref(false);
+const resizingMode = ref<TaskDrawerResizeMode | null>(null);
+let stopActiveResize: (() => void) | null = null;
+
+function isRtlDocument(): boolean {
+  return document.documentElement.dir === 'rtl';
+}
+
+function currentViewport(): TaskDrawerViewport {
+  return { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+}
+
+function currentRenderedDimensions(): TaskDrawerDimensions {
+  const viewport = currentViewport();
+  const rect = drawerRef.value?.getBoundingClientRect();
+  const width = rect && rect.width > 0
+    ? clampTaskDrawerWidth(rect.width, viewport)
+    : expanded.value
+      ? maxTaskDrawerViewportWidth(viewport)
+      : clampTaskDrawerWidth(settings.value.taskDrawerWidth, viewport);
+  const height = rect && rect.height > 0
+    ? clampTaskDrawerHeight(rect.height, viewport)
+    : expanded.value
+      ? maxTaskDrawerViewportHeight(viewport)
+      : clampTaskDrawerHeight(settings.value.taskDrawerHeight, viewport);
+  return { width, height };
+}
+
+function beginResize(mode: TaskDrawerResizeMode, event: PointerEvent): void {
+  if (event.button !== 0 && event.pointerType === 'mouse') return;
   event.preventDefault();
+  stopActiveResize?.();
+
+  const initial = currentRenderedDimensions();
+  if (expanded.value) {
+    settings.value.taskDrawerWidth = initial.width;
+    settings.value.taskDrawerHeight = initial.height;
+    expanded.value = false;
+  }
+
+  const startX = event.clientX;
   const startY = event.clientY;
-  const initial = settings.value.taskDrawerHeight;
+  const rtl = isRtlDocument();
+  const previousUserSelect = document.body.style.userSelect;
+  document.body.style.userSelect = 'none';
+  resizingMode.value = mode;
+
   const move = (next: PointerEvent) => {
-    settings.value.taskDrawerHeight = Math.min(360, Math.max(96, Math.round(initial + startY - next.clientY)));
+    const resized = computePointerResizeDimensions({
+      mode,
+      initial,
+      startX,
+      startY,
+      clientX: next.clientX,
+      clientY: next.clientY,
+      rtl,
+      viewport: currentViewport(),
+    });
+    if (mode === 'height' || mode === 'both') {
+      settings.value.taskDrawerHeight = resized.height;
+    }
+    if (mode === 'width' || mode === 'both') {
+      settings.value.taskDrawerWidth = resized.width;
+    }
   };
+
   const stop = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', stop);
+    window.removeEventListener('pointercancel', stop);
+    document.body.style.userSelect = previousUserSelect;
+    resizingMode.value = null;
+    stopActiveResize = null;
   };
+
+  stopActiveResize = stop;
   window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', stop, { once: true });
+  window.addEventListener('pointerup', stop);
+  window.addEventListener('pointercancel', stop);
 }
 
-function resizeByKeyboard(event: KeyboardEvent): void {
-  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+function resizeByKeyboard(mode: TaskDrawerResizeMode, event: KeyboardEvent): void {
+  const current = currentRenderedDimensions();
+  const resized = computeKeyboardResizeDimensions({
+    mode,
+    current,
+    key: event.key,
+    rtl: isRtlDocument(),
+    viewport: currentViewport(),
+  });
+  if (!resized) return;
+
   event.preventDefault();
-  const delta = event.key === 'ArrowUp' ? 12 : -12;
-  settings.value.taskDrawerHeight = Math.min(360, Math.max(96, settings.value.taskDrawerHeight + delta));
+  if (expanded.value) {
+    settings.value.taskDrawerWidth = current.width;
+    settings.value.taskDrawerHeight = current.height;
+    expanded.value = false;
+  }
+  settings.value.taskDrawerWidth = resized.width;
+  settings.value.taskDrawerHeight = resized.height;
 }
+
+function toggleExpanded(): void {
+  expanded.value = !expanded.value;
+}
+
+onBeforeUnmount(() => {
+  stopActiveResize?.();
+});
 </script>
 
 <template>
   <section
+    ref="drawerRef"
     class="task-drawer task-floating-window"
+    :class="{
+      'is-expanded': expanded,
+      'is-resizing': resizingMode !== null,
+      'resizing-height': resizingMode === 'height',
+      'resizing-width': resizingMode === 'width',
+      'resizing-both': resizingMode === 'both',
+    }"
     role="region"
     :aria-label="t('tasks.activityLabel')"
     @keydown.esc.stop="settings.value.taskDrawerOpen = false"
   >
     <button
-      class="task-resizer"
+      class="task-resizer task-resizer-top"
       type="button"
       role="separator"
       aria-orientation="horizontal"
       :aria-label="t('tasks.resizeDrawer')"
-      @pointerdown="beginResize"
-      @keydown="resizeByKeyboard"
+      @pointerdown="beginResize('height', $event)"
+      @keydown="resizeByKeyboard('height', $event)"
+    />
+    <button
+      class="task-resizer task-resizer-inline"
+      type="button"
+      role="separator"
+      aria-orientation="vertical"
+      :aria-label="t('tasks.resizeDrawerWidth')"
+      @pointerdown="beginResize('width', $event)"
+      @keydown="resizeByKeyboard('width', $event)"
+    />
+    <button
+      class="task-resizer task-resizer-corner"
+      type="button"
+      role="separator"
+      :aria-label="t('tasks.resizeDrawerCorner')"
+      :title="t('tasks.resizeDrawerCorner')"
+      @pointerdown="beginResize('both', $event)"
+      @keydown="resizeByKeyboard('both', $event)"
     />
     <header class="task-header">
       <div class="task-tabs" role="tablist">
@@ -449,9 +577,28 @@ function resizeByKeyboard(event: KeyboardEvent): void {
           <span v-if="tab.count > 0" class="tab-count">{{ tab.count }}</span>
         </button>
       </div>
-      <button type="button" class="icon-button" :aria-label="t('tasks.closeDrawer')" @click="settings.value.taskDrawerOpen = false">
-        <X :size="13" />
-      </button>
+      <div class="task-header-actions">
+        <button
+          type="button"
+          class="icon-button"
+          :aria-pressed="expanded"
+          :title="expanded ? t('tasks.restoreDrawerSize') : t('tasks.expandDrawer')"
+          :aria-label="expanded ? t('tasks.restoreDrawerSize') : t('tasks.expandDrawer')"
+          @click="toggleExpanded"
+        >
+          <Minimize2 v-if="expanded" :size="13" />
+          <Maximize2 v-else :size="13" />
+        </button>
+        <button
+          type="button"
+          class="icon-button"
+          :title="t('tasks.closeDrawer')"
+          :aria-label="t('tasks.closeDrawer')"
+          @click="settings.value.taskDrawerOpen = false"
+        >
+          <X :size="13" />
+        </button>
+      </div>
     </header>
 
     <div class="activity-workspace" :class="{ 'with-detail': hasDetail }">
@@ -491,8 +638,8 @@ function resizeByKeyboard(event: KeyboardEvent): void {
           <Network v-else-if="row.kind === 'tunnel'" :size="12" />
           <CircleDot v-else :size="12" />
           <button type="button" class="activity-row-button" @click="selectRow(row.kind, row.itemId)">
-            <strong>{{ row.title }}</strong>
-            <small>
+            <strong :title="row.title">{{ row.title }}</strong>
+            <small :title="row.hostLabel">
               <span class="activity-kind-badge">{{ t(row.kind === 'transfer' ? 'tasks.kindTransfer' : row.kind === 'job' ? 'tasks.kindJob' : row.kind === 'tunnel' ? 'tasks.kindTunnel' : 'tasks.kindEvent') }}</span>
               <span>{{ row.hostLabel }}</span>
               <span>· {{ row.durationText }}</span>
@@ -594,14 +741,14 @@ function resizeByKeyboard(event: KeyboardEvent): void {
           v-for="task in visibleTransfers"
           v-else
           :key="task.id"
-          class="transfer-row"
+          class="transfer-row transfer-task-row"
           :class="{ selected: selectedDetail?.kind === 'transfer' && selectedDetail.id === task.id }"
         >
           <ArrowLeftRight v-if="task.direction === 'remote_to_remote'" :size="12" />
           <ArrowDownToLine v-else :size="12" :class="{ upload: task.direction === 'upload' }" />
           <button type="button" class="activity-row-button" @click="selectRow('transfer', task.id)">
-            <strong>{{ transferPrimaryLabel(task) }}</strong>
-            <small>{{ transferSecondaryLabel(task) }}<template v-if="['completed', 'failed', 'cancelled'].includes(task.state)"> · {{ new Date(task.updatedAtMs).toLocaleTimeString() }}</template></small>
+            <strong :title="transferPrimaryLabel(task)">{{ transferPrimaryLabel(task) }}</strong>
+            <small :title="transferSecondaryLabel(task)">{{ transferSecondaryLabel(task) }}<template v-if="['completed', 'failed', 'cancelled'].includes(task.state)"> · {{ new Date(task.updatedAtMs).toLocaleTimeString() }}</template></small>
           </button>
           <span class="transfer-progress">
             <small class="transfer-status-line">

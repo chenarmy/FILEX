@@ -24,6 +24,7 @@ export const useSettingsStore = defineStore('settings', () => {
     root.style.setProperty('--inspector-pane-width', `${inspectorWidth}px`);
     root.style.setProperty('--assistant-pane-width', `${value.assistantPaneWidth}px`);
     root.style.setProperty('--host-panel-width', `${value.hostPanelWidth}px`);
+    root.style.setProperty('--task-drawer-width', `${value.taskDrawerWidth}px`);
     root.style.setProperty('--task-drawer-height', `${value.taskDrawerHeight}px`);
     setLocale(value.locale);
   }
