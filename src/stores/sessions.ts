@@ -103,11 +103,11 @@ export const useSessionsStore = defineStore('sessions', () => {
   const activeHistoryPersisted = computed(() => isPersistedHistorySession(activeSession.value));
   const commandHistoryEntries = computed<ProfileCommandHistoryEntry[]>(() => {
     const current = activeSession.value;
-    if (!current) return ephemeralHistoryEntries.value['__default__'] ?? [];
+    if (!current) return (ephemeralHistoryEntries.value['__default__'] ?? []).slice(0, MAX_PROFILE_COMMAND_HISTORY_ENTRIES);
     if (isPersistedHistorySession(current)) {
-      return profileHistoryEntries.value[current.profileId] ?? [];
+      return (profileHistoryEntries.value[current.profileId] ?? []).slice(0, MAX_PROFILE_COMMAND_HISTORY_ENTRIES);
     }
-    return ephemeralHistoryEntries.value[current.id] ?? [];
+    return (ephemeralHistoryEntries.value[current.id] ?? []).slice(0, MAX_PROFILE_COMMAND_HISTORY_ENTRIES);
   });
   const commandHistory = computed<string[]>(() =>
     [...commandHistoryEntries.value].reverse().map((entry) => entry.command),
@@ -293,7 +293,7 @@ export const useSessionsStore = defineStore('sessions', () => {
     if (result.ok) {
       profileHistoryEntries.value = {
         ...profileHistoryEntries.value,
-        [profileId]: result.data,
+        [profileId]: result.data.slice(0, MAX_PROFILE_COMMAND_HISTORY_ENTRIES),
       };
     } else {
       loadedHistoryProfiles.delete(profileId);
@@ -1196,11 +1196,13 @@ export const useSessionsStore = defineStore('sessions', () => {
   }
 
   /** Appends a sent command to persisted profile history or session-only memory, excluding secrets. */
-  async function recordCommandHistory(command: string): Promise<boolean> {
+  async function recordCommandHistory(command: string, targetSessionId?: string): Promise<boolean> {
     const trimmed = command.trim();
     if (!trimmed || shouldExcludeCommandFromHistory(trimmed)) return false;
 
-    const current = activeSession.value;
+    const current = targetSessionId
+      ? (summaries.value.find((item) => item.id === targetSessionId) ?? activeSession.value)
+      : activeSession.value;
     if (isPersistedHistorySession(current) && current) {
       const profileId = current.profileId;
       if (isTauriRuntime()) {

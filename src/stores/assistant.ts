@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { defineStore } from 'pinia';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
@@ -29,19 +29,33 @@ import {
 } from '@/api/domain/assistantApi';
 import { isTauriRuntime } from '@/api/common';
 import {
-  ASSISTANT_DIAGNOSE_MAX_STEPS,
   assistantApprovalBindingKey,
+  assistantDiagnoseMaxSteps,
   formatAssistantExecOutputForModel,
   isAssistantCommandRememberedInSession,
   parseAssistantExecRequest,
   rememberAssistantSessionCommand,
+  resolveAssistantExecTarget,
+  type AssistantExecTargetCandidate,
 } from '@/domain/assistantExec';
+import {
+  MAX_ASSISTANT_SELECTED_TARGETS,
+  profileMatchesRememberedTarget,
+  readRememberedAssistantTargets,
+  reconcileSelectedTargetSessionIds,
+  sessionMatchesRememberedTarget,
+  toRememberedTarget,
+  writeRememberedAssistantTargets,
+  type RememberedAssistantTarget,
+} from '@/domain/assistantTargets';
 import { parseAssistantDraftContent, type AssistantProposalNotice } from '@/domain/assistantProposalParser';
+import { useConnectionsStore } from '@/stores/connections';
 import { useEventsStore } from '@/stores/events';
 import { useSessionsStore } from '@/stores/sessions';
 import type {
   AssistantDraftProposalV1,
   AssistantProposalTargetSnapshot,
+  ConnectionProfile,
   SessionSummary,
 } from '@/types/contracts';
 
@@ -51,6 +65,7 @@ export interface AssistantExecAction {
   risk: AssistantCommandRisk;
   status: 'pending_approval' | 'running' | 'completed' | 'denied' | 'failed' | 'blocked';
   target: AssistantProposalTargetSnapshot | null;
+  targetLabel?: string;
   stale: boolean;
   stepIndex: number;
   autoApprovedInSession?: boolean;
@@ -84,7 +99,10 @@ export const useAssistantStore = defineStore('assistant', () => {
   const busy = ref(false);
   const execBusy = ref(false);
   const autoRunReadOnly = ref(true);
-  const sessionApprovedCommands = ref<string[]>([]);
+  const sessionApprovalsByBinding = ref<Record<string, string[]>>({});
+  const sessionApprovedCommands = computed(() => Object.values(sessionApprovalsByBinding.value).flat());
+  const selectedTargetSessionIds = ref<string[]>([]);
+  const rememberedTargets = ref<RememberedAssistantTarget[]>(readRememberedAssistantTargets());
   const historySaving = ref(false);
   const error = ref<string | null>(null);
   const cancelError = ref<string | null>(null);
@@ -95,42 +113,140 @@ export const useAssistantStore = defineStore('assistant', () => {
   let initialization: Promise<void> | null = null;
   let diagnosticCancelled = false;
   let lastDiagnoseContext: string | null = null;
-  let sessionApprovalBindingKey = '';
+  let selectionExplicit = false;
+  let previousConnectedSshIds = new Set<string>();
   const browserHistories = new Map<string, AssistantMessage[]>();
   const pendingProposalTargets = new Map<string, PendingProposalTarget>();
   const sessions = useSessionsStore();
+  const connections = useConnectionsStore();
 
-  function clearSessionApprovals(): void {
-    sessionApprovedCommands.value = [];
-    sessionApprovalBindingKey = '';
+  const connectedSshSessions = computed<SessionSummary[]>(() => sessions.summaries.filter(
+    (session) => session.state === 'connected' && session.sessionKind === 'ssh',
+  ));
+
+  const selectedTargetSessions = computed<SessionSummary[]>(() => {
+    const selectedSet = new Set(selectedTargetSessionIds.value);
+    return connectedSshSessions.value.filter((session) => selectedSet.has(session.id));
+  });
+
+  const disconnectedRememberedProfiles = computed<ConnectionProfile[]>(() => {
+    const connected = connectedSshSessions.value;
+    const unmatchedTargets = rememberedTargets.value.filter((remembered) => !connected.some((session) => (
+      sessionMatchesRememberedTarget(
+        session,
+        sessions.profileForSession(session)?.name ?? null,
+        sessions.isQuickProfile(session.profileId),
+        remembered,
+      )
+    )));
+    const seenIds = new Set<string>();
+    const results: ConnectionProfile[] = [];
+    for (const remembered of unmatchedTargets) {
+      const profile = connections.profiles.find((candidate) => profileMatchesRememberedTarget(candidate, remembered));
+      if (!profile || seenIds.has(profile.id)) continue;
+      seenIds.add(profile.id);
+      results.push(profile);
+    }
+    return results;
+  });
+
+  function sessionDisplayName(session: SessionSummary): string {
+    return sessions.profileForSession(session)?.name?.trim() || `${session.username}@${session.host}`;
   }
 
-  function proposalTargetMatches(target: AssistantProposalTargetSnapshot, session: SessionSummary | null): boolean {
-    return Boolean(session
-      && session.id === target.sessionId
+  function persistSelectedTargets(): void {
+    const targets = selectedTargetSessions.value.map((session) => toRememberedTarget(
+      session,
+      sessions.profileForSession(session),
+      sessions.isQuickProfile(session.profileId),
+    ));
+    if (targets.length === 0) return;
+    rememberedTargets.value = targets;
+    writeRememberedAssistantTargets(targets);
+  }
+
+  function setSelectedTargetSessions(sessionIds: readonly string[], persist = true): void {
+    const validConnectedIds = new Set(connectedSshSessions.value.map((session) => session.id));
+    const uniqueValid = [...new Set(sessionIds.filter((id) => validConnectedIds.has(id)))]
+      .slice(0, MAX_ASSISTANT_SELECTED_TARGETS);
+    selectedTargetSessionIds.value = uniqueValid;
+    selectionExplicit = true;
+    if (persist && uniqueValid.length > 0) {
+      persistSelectedTargets();
+    }
+  }
+
+  function toggleTargetSession(sessionId: string): void {
+    const current = selectedTargetSessionIds.value;
+    const exists = current.includes(sessionId);
+    const next = exists
+      ? current.filter((id) => id !== sessionId)
+      : [...current, sessionId].slice(0, MAX_ASSISTANT_SELECTED_TARGETS);
+    setSelectedTargetSessions(next, next.length > 0);
+  }
+
+  function selectAllConnectedTargets(): void {
+    setSelectedTargetSessions(connectedSshSessions.value.map((session) => session.id), true);
+  }
+
+  function clearSessionApprovals(): void {
+    sessionApprovalsByBinding.value = {};
+  }
+
+  function matchingLiveSession(target: AssistantProposalTargetSnapshot): SessionSummary | null {
+    return sessions.summaries.find((session) => (
+      session.id === target.sessionId
       && session.generation === target.generation
       && session.host === target.host
       && session.port === target.port
-      && session.state === target.state);
+      && session.state === target.state
+    )) ?? null;
+  }
+
+  function proposalTargetMatches(target: AssistantProposalTargetSnapshot, session?: SessionSummary | null): boolean {
+    if (session !== undefined) {
+      return Boolean(session
+        && session.id === target.sessionId
+        && session.generation === target.generation
+        && session.host === target.host
+        && session.port === target.port
+        && session.state === target.state);
+    }
+    return matchingLiveSession(target) !== null;
   }
 
   function invalidateStaleProposals(): void {
-    const active = sessions.activeSession;
-    const currentTarget = currentConnectedSshTarget();
-    if (sessionApprovalBindingKey && (!currentTarget || assistantApprovalBindingKey(currentTarget) !== sessionApprovalBindingKey)) {
-      clearSessionApprovals();
+    const liveBindingKeys = new Set(
+      connectedSshSessions.value.map((session) => assistantApprovalBindingKey({
+        sessionId: session.id,
+        generation: session.generation,
+        host: session.host,
+        port: session.port,
+      })),
+    );
+    const currentApprovals = sessionApprovalsByBinding.value;
+    const approvalKeys = Object.keys(currentApprovals);
+    if (approvalKeys.some((key) => !liveBindingKeys.has(key))) {
+      const nextApprovals: Record<string, string[]> = {};
+      for (const key of approvalKeys) {
+        if (liveBindingKeys.has(key)) {
+          nextApprovals[key] = currentApprovals[key] ?? [];
+        }
+      }
+      sessionApprovalsByBinding.value = nextApprovals;
     }
+
     for (const pending of pendingProposalTargets.values()) {
-      if (pending.target && !proposalTargetMatches(pending.target, active)) pending.stale = true;
+      if (pending.target && !proposalTargetMatches(pending.target)) pending.stale = true;
     }
 
     const messageLists = [messages.value, ...browserHistories.values()];
     for (const list of messageLists) {
       for (const message of list) {
-        if (message.proposal?.target && !proposalTargetMatches(message.proposal.target, active)) {
+        if (message.proposal?.target && !proposalTargetMatches(message.proposal.target)) {
           message.proposal.stale = true;
         }
-        if (message.execAction?.target && !proposalTargetMatches(message.execAction.target, active)) {
+        if (message.execAction?.target && !proposalTargetMatches(message.execAction.target)) {
           message.execAction.stale = true;
         }
       }
@@ -138,14 +254,26 @@ export const useAssistantStore = defineStore('assistant', () => {
   }
 
   watch(
+    () => [
+      sessions.summaries.map((session) => `${session.id}:${session.generation}:${session.host}:${session.port}:${session.state}:${session.sessionKind}`).join('|'),
+      sessions.activeSessionId,
+    ] as const,
     () => {
-      const session = sessions.activeSession;
-      return session
-        ? [session.id, session.generation, session.host, session.port, session.state]
-        : null;
+      const connected = connectedSshSessions.value;
+      selectedTargetSessionIds.value = reconcileSelectedTargetSessionIds({
+        connectedSessions: connected,
+        previousConnectedIds: previousConnectedSshIds,
+        currentSelectedIds: selectedTargetSessionIds.value,
+        rememberedTargets: rememberedTargets.value,
+        activeSessionId: sessions.activeSessionId,
+        profileNameFor: (session) => sessions.profileForSession(session)?.name ?? null,
+        isQuickSession: (session) => sessions.isQuickProfile(session.profileId),
+        selectionExplicit,
+      });
+      previousConnectedSshIds = new Set(connected.map((session) => session.id));
+      invalidateStaleProposals();
     },
-    invalidateStaleProposals,
-    { flush: 'sync' },
+    { flush: 'sync', immediate: true },
   );
 
   function makeDraftProposal(
@@ -157,7 +285,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     if (parsed.content === null) return parsed.notice ? { proposalNotice: parsed.notice } : {};
 
     const targetSnapshot = target ? { ...target } : null;
-    const stale = target ? alreadyStale || !proposalTargetMatches(target, sessions.activeSession) : false;
+    const stale = target ? alreadyStale || !proposalTargetMatches(target) : false;
     if (parsed.content.kind === 'change-plan.draft') {
       return {
         proposal: {
@@ -318,28 +446,28 @@ export const useAssistantStore = defineStore('assistant', () => {
       if (item.execAction?.status === 'completed' && item.execAction.result) {
         turns.push({
           role: 'user',
-          content: formatAssistantExecOutputForModel(item.execAction.result, 6_000),
+          content: formatAssistantExecOutputForModel(item.execAction.result, 6_000, item.execAction.targetLabel),
         });
       } else if (item.execAction?.status === 'denied') {
+        const targetPrefix = item.execAction.targetLabel ? ` on ${item.execAction.targetLabel}` : '';
         turns.push({
           role: 'user',
-          content: `[FILEX notice] User declined to run command: ${item.execAction.command}`,
+          content: `[FILEX notice] User declined to run command${targetPrefix}: ${item.execAction.command}`,
         });
       }
     }
     return turns.slice(-12);
   }
 
-  function currentConnectedSshTarget(): AssistantProposalTargetSnapshot | null {
-    const active = sessions.activeSession;
-    if (!active || active.state !== 'connected' || active.sessionKind !== 'ssh') return null;
-    return {
-      sessionId: active.id,
-      generation: active.generation,
-      host: active.host,
-      port: active.port,
-      state: active.state,
-    };
+  function currentSelectedSshTargets(): AssistantExecTargetCandidate[] {
+    return selectedTargetSessions.value.map((session) => ({
+      sessionId: session.id,
+      generation: session.generation,
+      host: session.host,
+      port: session.port,
+      name: sessionDisplayName(session),
+      username: session.username,
+    }));
   }
 
   async function streamAssistantTurn(options: {
@@ -362,7 +490,7 @@ export const useAssistantStore = defineStore('assistant', () => {
       pendingProposalTargets.delete(requestId);
       throw cause;
     }
-    if (pendingTarget.target && !proposalTargetMatches(pendingTarget.target, sessions.activeSession)) {
+    if (pendingTarget.target && !proposalTargetMatches(pendingTarget.target)) {
       pendingTarget.stale = true;
     }
     const completionPromise = new Promise<void>((resolve) => {
@@ -433,11 +561,12 @@ export const useAssistantStore = defineStore('assistant', () => {
     stepIndex: number,
   ): Promise<void> {
     if (diagnosticCancelled || message.status !== 'complete' || message.mode !== 'diagnose') return;
-    if (stepIndex >= ASSISTANT_DIAGNOSE_MAX_STEPS) return;
+    const candidates = currentSelectedSshTargets();
+    if (stepIndex >= assistantDiagnoseMaxSteps(candidates.length)) return;
     const proposal = parseAssistantExecRequest(message.content);
     if (!proposal) return;
-    const target = currentConnectedSshTarget();
-    if (!target) {
+    const matched = resolveAssistantExecTarget(proposal, candidates, sessions.activeSessionId);
+    if (!matched) {
       message.execAction = {
         command: proposal.command,
         reason: proposal.reason,
@@ -450,6 +579,16 @@ export const useAssistantStore = defineStore('assistant', () => {
       };
       return;
     }
+    const target: AssistantProposalTargetSnapshot = {
+      sessionId: matched.sessionId,
+      generation: matched.generation,
+      host: matched.host,
+      port: matched.port,
+      state: 'connected',
+    };
+    const targetLabel = matched.name !== `${matched.username}@${matched.host}` && matched.name !== matched.host
+      ? `${matched.name} (${matched.host}:${matched.port})`
+      : `${matched.host}:${matched.port}`;
     const classification = await classifyAssistantCommand(proposal.command);
     if (diagnosticCancelled) return;
     const risk: AssistantCommandRisk = classification.ok ? classification.data : 'requires_confirmation';
@@ -460,6 +599,7 @@ export const useAssistantStore = defineStore('assistant', () => {
         risk,
         status: 'blocked',
         target,
+        targetLabel,
         stale: false,
         stepIndex,
         errorKey: 'errors.assistantCommandBlocked',
@@ -472,16 +612,19 @@ export const useAssistantStore = defineStore('assistant', () => {
       risk,
       status: 'pending_approval',
       target,
+      targetLabel,
       stale: false,
       stepIndex,
     };
+    const bindingKey = assistantApprovalBindingKey(target);
+    const approvedForTarget = sessionApprovalsByBinding.value[bindingKey] ?? [];
     if (risk === 'read_only' && autoRunReadOnly.value) {
       await executeActionAndContinue(message, false, context);
     } else if (
       isAssistantCommandRememberedInSession(
-        sessionApprovalBindingKey,
+        bindingKey,
         target,
-        sessionApprovedCommands.value,
+        approvedForTarget,
         risk,
         proposal.command,
       )
@@ -498,7 +641,7 @@ export const useAssistantStore = defineStore('assistant', () => {
   ): Promise<void> {
     const action = message.execAction;
     if (!action || execBusy.value || busy.value) return;
-    if (!action.target || action.stale || !proposalTargetMatches(action.target, sessions.activeSession)) {
+    if (!action.target || action.stale || !proposalTargetMatches(action.target)) {
       action.stale = true;
       action.status = 'failed';
       action.errorKey = 'errors.sessionNotConnected';
@@ -532,7 +675,7 @@ export const useAssistantStore = defineStore('assistant', () => {
       execBusy.value = false;
     }
     if (!execResult || diagnosticCancelled) return;
-    const followUpPrompt = `${formatAssistantExecOutputForModel(execResult)}\n\nContinue analyzing the server issue based on this command output. If more inspection is needed, emit one more filex-exec-v1 block; otherwise give a clear root-cause diagnosis and recommended actions.`;
+    const followUpPrompt = `${formatAssistantExecOutputForModel(execResult, 10_000, action.targetLabel)}\n\nContinue analyzing the server issue based on this command output. If more inspection is needed on this host or another selected host, emit one more filex-exec-v1 block (including "target" when multiple hosts are selected); otherwise give a clear root-cause diagnosis and recommended actions.`;
     const nextMessage = await streamAssistantTurn({
       prompt: followUpPrompt,
       mode: 'diagnose',
@@ -556,17 +699,17 @@ export const useAssistantStore = defineStore('assistant', () => {
       && action.risk === 'requires_confirmation'
       && action.target
       && !action.stale
-      && proposalTargetMatches(action.target, sessions.activeSession)
+      && proposalTargetMatches(action.target)
     ) {
       const bindingKey = assistantApprovalBindingKey(action.target);
-      if (bindingKey !== sessionApprovalBindingKey) {
-        sessionApprovedCommands.value = [];
-        sessionApprovalBindingKey = bindingKey;
-      }
-      sessionApprovedCommands.value = rememberAssistantSessionCommand(
-        sessionApprovedCommands.value,
+      const nextApproved = rememberAssistantSessionCommand(
+        sessionApprovalsByBinding.value[bindingKey] ?? [],
         action.command,
       );
+      sessionApprovalsByBinding.value = {
+        ...sessionApprovalsByBinding.value,
+        [bindingKey]: nextApproved,
+      };
     }
     diagnosticCancelled = false;
     await executeActionAndContinue(message, true, lastDiagnoseContext);
@@ -606,6 +749,9 @@ export const useAssistantStore = defineStore('assistant', () => {
       return false;
     }
     if (busy.value || execBusy.value || historySaving.value || !activeConversationId.value || !prompt.trim()) return false;
+    if (selectedTargetSessions.value.length > 0) {
+      persistSelectedTargets();
+    }
     diagnosticCancelled = false;
     if (mode === 'diagnose') {
       lastDiagnoseContext = context;
@@ -821,6 +967,11 @@ export const useAssistantStore = defineStore('assistant', () => {
     execBusy,
     autoRunReadOnly,
     sessionApprovedCommands,
+    connectedSshSessions,
+    selectedTargetSessionIds,
+    selectedTargetSessions,
+    rememberedTargets,
+    disconnectedRememberedProfiles,
     historySaving,
     error,
     cancelError,
@@ -830,6 +981,9 @@ export const useAssistantStore = defineStore('assistant', () => {
     configure,
     setProviderConsent,
     setModel,
+    setSelectedTargetSessions,
+    toggleTargetSession,
+    selectAllConnectedTargets,
     send,
     cancel,
     approveExecAction,

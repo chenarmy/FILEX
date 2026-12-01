@@ -20,6 +20,7 @@ import {
   resolveTerminalFontFamily,
 } from '@/domain/terminalInteractions';
 import { createTerminalCwdTracker } from '@/domain/terminalCwd';
+import { createTerminalCommandTracker } from '@/domain/terminalCommandTracker';
 import { hasCapability, isLocalSession } from '@/domain/sessionCapabilities';
 import TerminalQuickOpsBar from '@/components/terminal/TerminalQuickOpsBar.vue';
 import { formatRemainingTtl, usePrivilegeStore } from '@/stores/privilege';
@@ -174,6 +175,7 @@ let lastResizeSignature: string | null = null;
 let fontFallbackNotified = false;
 let pendingFontRefit = false;
 const terminalCwdTracker = createTerminalCwdTracker();
+const terminalCommandTracker = createTerminalCommandTracker();
 let bannerStage: 'none' | 'connecting' | 'connected' = 'none';
 
 const searchOptions = {
@@ -562,6 +564,14 @@ function readActiveTerminalLine(): string | null {
 function trackTerminalInput(data: string): void {
   const sessionId = props.sessionId;
   if (!sessionId) return;
+  const isAlternateScreen = terminal?.buffer.active.type === 'alternate';
+  const submittedCommands = terminalCommandTracker.feed(data, {
+    isAlternateScreen,
+    readPromptLine: readActiveTerminalLine,
+  });
+  for (const command of submittedCommands) {
+    void sessions.recordCommandHistory(command, sessionId);
+  }
   const resolved = terminalCwdTracker.feed(
     data,
     sessions.sessionCwd(sessionId),
@@ -800,6 +810,7 @@ watch(
   (nextSessionId, prevSessionId) => {
     if (nextSessionId === prevSessionId) return;
     terminalCwdTracker.reset();
+    terminalCommandTracker.reset();
     if (resizeTimer !== null) {
       window.clearTimeout(resizeTimer);
       resizeTimer = null;
@@ -1101,6 +1112,7 @@ defineExpose({ focusTerminal, sessionId: computed(() => props.sessionId) });
       v-if="visible"
       :focused="focused"
       :connected="remoteOpsConnected"
+      :terminal-connected="connected"
       :session-state="session?.state ?? 'idle'"
       :environment="environmentLabel"
       :environment-tone="environmentTone"

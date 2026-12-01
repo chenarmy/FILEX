@@ -1,6 +1,87 @@
 export const DEFAULT_TERMINAL_FONT_FAMILY = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace";
 export const LEGACY_TERMINAL_FONT_FAMILY = 'JetBrains Mono, Consolas, monospace';
 export const ALT_DOUBLE_TAP_WINDOW_MS = 420;
+export const ALT_LONG_PRESS_MS = 450;
+
+export interface AltLongPressController {
+  handleKeydown: (event: Pick<KeyboardEvent, 'key' | 'repeat' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>) => void;
+  handleKeyup: (event: Pick<KeyboardEvent, 'key'> & { preventDefault?: () => void }) => boolean;
+  cancel: () => void;
+  dispose: () => void;
+}
+
+export function createAltLongPressController(options: {
+  delayMs?: number;
+  onTrigger: () => void;
+  setTimer?: (callback: () => void, ms: number) => number;
+  clearTimer?: (id: number) => void;
+}): AltLongPressController {
+  const delayMs = options.delayMs ?? ALT_LONG_PRESS_MS;
+  const setTimer = options.setTimer ?? ((cb, ms) => window.setTimeout(cb, ms));
+  const clearTimer = options.clearTimer ?? ((id) => window.clearTimeout(id));
+  let timerId: number | null = null;
+  let holdingAlt = false;
+  let chorded = false;
+  let triggered = false;
+
+  function clearPendingTimer(): void {
+    if (timerId !== null) {
+      clearTimer(timerId);
+      timerId = null;
+    }
+  }
+
+  function cancel(): void {
+    clearPendingTimer();
+    holdingAlt = false;
+    chorded = false;
+    triggered = false;
+  }
+
+  function handleKeydown(
+    event: Pick<KeyboardEvent, 'key' | 'repeat' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>,
+  ): void {
+    const plainAlt = event.key === 'Alt'
+      && !event.ctrlKey
+      && !event.metaKey
+      && !event.shiftKey;
+    if (plainAlt) {
+      if (holdingAlt || chorded || triggered) return;
+      holdingAlt = true;
+      timerId = setTimer(() => {
+        timerId = null;
+        if (!holdingAlt || chorded) return;
+        triggered = true;
+        options.onTrigger();
+      }, delayMs);
+      return;
+    }
+    if (holdingAlt || event.altKey) {
+      clearPendingTimer();
+      chorded = true;
+    }
+  }
+
+  function handleKeyup(event: Pick<KeyboardEvent, 'key'> & { preventDefault?: () => void }): boolean {
+    if (event.key !== 'Alt') return false;
+    const wasTriggered = triggered;
+    clearPendingTimer();
+    holdingAlt = false;
+    chorded = false;
+    triggered = false;
+    if (wasTriggered) {
+      event.preventDefault?.();
+    }
+    return wasTriggered;
+  }
+
+  return {
+    handleKeydown,
+    handleKeyup,
+    cancel,
+    dispose: cancel,
+  };
+}
 
 export type AltTapState = {
   lastTapAt: number | null;

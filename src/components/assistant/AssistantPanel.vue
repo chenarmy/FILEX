@@ -16,8 +16,10 @@ import {
   Paperclip,
   Pencil,
   Play,
+  Plug,
   Plus,
   Send,
+  Server,
   Settings2,
   ShieldAlert,
   ShieldCheck,
@@ -49,7 +51,7 @@ import { useSessionsStore } from '@/stores/sessions';
 import { useTransfersStore } from '@/stores/transfers';
 import { useTunnelsStore } from '@/stores/tunnels';
 import { useUiStore } from '@/stores/ui';
-import type { AssistantDraftProposalV1, AssistantProposalTargetSnapshot } from '@/types/contracts';
+import type { AssistantDraftProposalV1, AssistantProposalTargetSnapshot, ConnectionProfile, SessionSummary } from '@/types/contracts';
 
 const assistant = useAssistantStore();
 const connections = useConnectionsStore();
@@ -77,6 +79,7 @@ const consentSaving = ref(false);
 const contextOpen = ref(false);
 const conversationMenuOpen = ref(false);
 const modelMenuOpen = ref(false);
+const targetMenuOpen = ref(false);
 const customModel = ref('');
 const editingConversationTitle = ref(false);
 const conversationTitleDraft = ref('');
@@ -84,16 +87,53 @@ const transcriptRef = ref<HTMLElement | null>(null);
 const composerRef = ref<HTMLTextAreaElement | null>(null);
 const conversationMenuRef = ref<HTMLElement | null>(null);
 const modelMenuRef = ref<HTMLElement | null>(null);
+const targetMenuRef = ref<HTMLElement | null>(null);
 const copiedCommands = ref<Record<string, boolean>>({});
 let releaseContextOnCompletion = false;
 let panelUnmounted = false;
 const copyTimers = new Set<number>();
 
-const connectedSshSession = computed(() => (
-  sessions.activeSession?.state === 'connected' && sessions.activeSession.sessionKind === 'ssh'
-    ? sessions.activeSession
-    : null
+const selectedTargetSessions = computed(() => assistant.selectedTargetSessions);
+const primaryTargetSession = computed(() => (
+  selectedTargetSessions.value.find((item) => item.id === sessions.activeSessionId)
+  ?? selectedTargetSessions.value[0]
+  ?? null
 ));
+const connectedSshSession = computed(() => primaryTargetSession.value);
+
+function sessionTargetName(session: SessionSummary): string {
+  return sessions.profileForSession(session)?.name?.trim() || `${session.username}@${session.host}`;
+}
+
+const targetPillLabel = computed(() => {
+  const count = selectedTargetSessions.value.length;
+  if (count === 0) {
+    if (assistant.disconnectedRememberedProfiles.length > 0) {
+      const firstRemembered = assistant.disconnectedRememberedProfiles[0];
+      return firstRemembered
+        ? t('assistant.targetRememberedOffline', { name: firstRemembered.name })
+        : t('assistant.targetNone');
+    }
+    return t('assistant.targetNone');
+  }
+  if (count === 1) {
+    const [only] = selectedTargetSessions.value;
+    return only ? sessionTargetName(only) : t('assistant.targetNone');
+  }
+  return t('assistant.targetMultiCount', { count });
+});
+
+const targetPillTitle = computed(() => {
+  if (selectedTargetSessions.value.length === 0) {
+    if (assistant.disconnectedRememberedProfiles.length > 0) {
+      return assistant.disconnectedRememberedProfiles.map((profile) => `${profile.name} (${profile.host}:${profile.port})`).join(', ');
+    }
+    return t('assistant.targetMenuLabel');
+  }
+  return selectedTargetSessions.value
+    .map((session) => `${sessionTargetName(session)} (${session.username}@${session.host}:${session.port})`)
+    .join(', ');
+});
 const assistantWorking = computed(() => assistant.busy || assistant.execBusy);
 const latestPendingExecMessage = computed(() => [...assistant.messages]
   .reverse()
@@ -159,10 +199,45 @@ watch(failedTunnels, (failures) => {
 const selectedContext = computed(() => {
   const items: Array<Record<string, unknown>> = [];
   const labels: string[] = [];
-  if (attachSession.value && sessions.activeSession) {
+  const includeTargets = selectedTargetSessions.value.length > 0
+    && (attachSession.value || mode.value === 'diagnose' || selectedTargetSessions.value.length > 1);
+  if (includeTargets) {
+    if (selectedTargetSessions.value.length === 1) {
+      const [session] = selectedTargetSessions.value;
+      if (session) {
+        items.push({
+          kind: 'active-session-summary',
+          sessionId: session.id,
+          state: session.state,
+          host: session.host,
+          port: session.port,
+          username: session.username,
+          profileName: sessions.profileForSession(session)?.name ?? null,
+          environment: sessions.profileForSession(session)?.environment ?? null,
+        });
+        labels.push(t('assistant.disclosureSessionTarget', { name: sessionTargetName(session) }));
+      }
+    } else {
+      items.push({
+        kind: 'multi-session-collaboration-targets',
+        targets: selectedTargetSessions.value.map((session) => ({
+          sessionId: session.id,
+          profileName: sessionTargetName(session),
+          host: session.host,
+          port: session.port,
+          username: session.username,
+          state: session.state,
+          environment: sessions.profileForSession(session)?.environment ?? null,
+          isActiveTab: session.id === sessions.activeSessionId,
+        })),
+      });
+      labels.push(t('assistant.disclosureMultiSessions', { count: selectedTargetSessions.value.length }));
+    }
+  } else if (attachSession.value && sessions.activeSession) {
     const session = sessions.activeSession;
     items.push({
       kind: 'active-session-summary',
+      sessionId: session.id,
       state: session.state,
       host: session.host,
       port: session.port,
@@ -303,6 +378,7 @@ async function scrollToBottom(): Promise<void> {
 function closeMenus(): void {
   conversationMenuOpen.value = false;
   modelMenuOpen.value = false;
+  targetMenuOpen.value = false;
 }
 
 function handleDocumentPointerDown(event: PointerEvent): void {
@@ -314,6 +390,21 @@ function handleDocumentPointerDown(event: PointerEvent): void {
   if (modelMenuOpen.value && !modelMenuRef.value?.contains(target)) {
     modelMenuOpen.value = false;
   }
+  if (targetMenuOpen.value && !targetMenuRef.value?.contains(target)) {
+    targetMenuOpen.value = false;
+  }
+}
+
+function toggleTargetMenu(): void {
+  conversationMenuOpen.value = false;
+  modelMenuOpen.value = false;
+  editingConversationTitle.value = false;
+  targetMenuOpen.value = !targetMenuOpen.value;
+}
+
+async function connectRememberedProfile(profile: ConnectionProfile): Promise<void> {
+  targetMenuOpen.value = false;
+  await sessions.begin(profile);
 }
 
 function openAssistantSettings(): void {
@@ -448,7 +539,7 @@ async function approvePendingExec(message: AssistantMessage, rememberForSession 
   const action = message.execAction;
   if (!action || action.status !== 'pending_approval' || assistantWorking.value || action.stale) return;
   if (action.risk === 'destructive') {
-    const targetLabel = action.target ? `${action.target.host}:${action.target.port}` : '—';
+    const targetLabel = action.targetLabel || (action.target ? `${action.target.host}:${action.target.port}` : '—');
     const accepted = await ui.confirm({
       title: t('assistant.execDestructiveConfirmTitle'),
       message: t('assistant.execDestructiveConfirmMessage', {
@@ -489,7 +580,9 @@ async function send(): Promise<void> {
   const sentContextFileIds = sentContextFiles.map((file) => file.id);
   assistantSendInProgress.value = true;
   try {
-    const active = (attachSession.value || mode.value === 'diagnose') ? sessions.activeSession : null;
+    const active = (attachSession.value || mode.value === 'diagnose')
+      ? (primaryTargetSession.value ?? sessions.activeSession)
+      : null;
     const proposalTarget: AssistantProposalTargetSnapshot | null = mode.value === 'draft' && active
       ? {
         sessionId: active.id,
@@ -525,14 +618,13 @@ async function stop(): Promise<void> {
 function proposalIsStale(proposal: AssistantDraftProposalV1): boolean {
   const target = proposal.target;
   if (!target) return false;
-  const active = sessions.activeSession;
-  return proposal.stale
-    || !active
-    || active.id !== target.sessionId
-    || active.generation !== target.generation
-    || active.host !== target.host
-    || active.port !== target.port
-    || active.state !== target.state;
+  if (proposal.stale) return true;
+  const live = sessions.summaries.find((item) => item.id === target.sessionId);
+  return !live
+    || live.generation !== target.generation
+    || live.host !== target.host
+    || live.port !== target.port
+    || live.state !== target.state;
 }
 
 function visibleAssistantText(message: AssistantMessage): string {
@@ -763,6 +855,77 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="assistant-control-bar">
+      <div ref="targetMenuRef" class="assistant-target-control">
+        <button
+          type="button"
+          class="assistant-control-pill assistant-target-pill"
+          :class="{
+            active: targetMenuOpen,
+            populated: selectedTargetSessions.length > 0,
+            multi: selectedTargetSessions.length > 1,
+          }"
+          :aria-expanded="targetMenuOpen"
+          :aria-label="t('assistant.targetMenuLabel')"
+          :title="targetPillTitle"
+          @click="toggleTargetMenu"
+        >
+          <Server :size="12" />
+          <span>{{ targetPillLabel }}</span>
+          <ChevronDown :size="11" />
+        </button>
+        <section v-if="targetMenuOpen" class="assistant-popover assistant-target-menu" :aria-label="t('assistant.targetMenuLabel')">
+          <header>
+            <strong>{{ t('assistant.targetMenuTitle') }}</strong>
+            <button
+              v-if="assistant.connectedSshSessions.length > 1"
+              type="button"
+              :disabled="assistantWorking || selectedTargetSessions.length === assistant.connectedSshSessions.length"
+              @click="assistant.selectAllConnectedTargets()"
+            >
+              {{ t('assistant.targetSelectAll') }}
+            </button>
+          </header>
+          <div v-if="assistant.connectedSshSessions.length > 0" class="assistant-target-list">
+            <label
+              v-for="session in assistant.connectedSshSessions"
+              :key="session.id"
+              class="assistant-target-row"
+              :class="{ selected: assistant.selectedTargetSessionIds.includes(session.id) }"
+            >
+              <input
+                type="checkbox"
+                :checked="assistant.selectedTargetSessionIds.includes(session.id)"
+                :disabled="assistantWorking"
+                @change="assistant.toggleTargetSession(session.id)"
+              >
+              <span class="assistant-target-info">
+                <strong>{{ sessionTargetName(session) }}</strong>
+                <small class="mono">{{ session.username }}@{{ session.host }}:{{ session.port }}</small>
+              </span>
+              <span v-if="session.id === sessions.activeSessionId" class="assistant-target-badge">{{ t('assistant.targetActiveBadge') }}</span>
+            </label>
+          </div>
+          <p v-else class="assistant-target-empty">{{ t('assistant.targetNoConnected') }}</p>
+          <div v-if="assistant.disconnectedRememberedProfiles.length > 0" class="assistant-target-remembered">
+            <small>{{ t('assistant.targetRememberedHeading') }}</small>
+            <div v-for="profile in assistant.disconnectedRememberedProfiles" :key="profile.id" class="assistant-target-offline-row">
+              <span class="assistant-target-info">
+                <strong>{{ profile.name }}</strong>
+                <small class="mono">{{ profile.username }}@{{ profile.host }}:{{ profile.port }}</small>
+              </span>
+              <button
+                type="button"
+                class="assistant-target-connect"
+                :disabled="sessions.busy"
+                @click="connectRememberedProfile(profile)"
+              >
+                <Plug :size="11" />{{ t('assistant.targetConnect') }}
+              </button>
+            </div>
+          </div>
+          <footer class="assistant-target-footer">{{ t('assistant.targetMultiHint') }}</footer>
+        </section>
+      </div>
       <button
         type="button"
         class="assistant-control-pill"
@@ -909,7 +1072,7 @@ onBeforeUnmount(() => {
             <p v-if="message.execAction.reason" class="assistant-exec-reason">{{ message.execAction.reason }}</p>
             <div class="assistant-proposal-command">
               <header>
-                <small class="mono">{{ message.execAction.target ? `${message.execAction.target.host}:${message.execAction.target.port}` : '—' }}</small>
+                <small class="mono">{{ message.execAction.targetLabel || (message.execAction.target ? `${message.execAction.target.host}:${message.execAction.target.port}` : '—') }}</small>
                 <button type="button" :aria-label="t('assistant.copyCode')" :title="t('assistant.copyCode')" @click="copyText(message.execAction.command, `exec-${message.id}`)">
                   <Check v-if="copiedCommands[`exec-${message.id}`]" :size="11" />
                   <Copy v-else :size="11" />
@@ -929,7 +1092,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="message.execAction.status === 'pending_approval'" class="assistant-exec-actions">
               <span v-if="message.execAction.target" class="assistant-exec-target-pill mono">
-                {{ t('assistant.execTargetBadge', { target: `${message.execAction.target.host}:${message.execAction.target.port}` }) }}
+                {{ t('assistant.execTargetBadge', { target: message.execAction.targetLabel || `${message.execAction.target.host}:${message.execAction.target.port}` }) }}
               </span>
               <button
                 type="button"
@@ -1023,7 +1186,7 @@ onBeforeUnmount(() => {
         <button type="button" class="icon-button" :aria-label="t('assistant.collapseMenu')" @click="contextOpen = false"><X :size="12" /></button>
       </header>
       <div class="assistant-context-options">
-        <label class="assistant-context-toggle"><input v-model="attachSession" type="checkbox" :disabled="!sessions.activeSession"><span>{{ t('assistant.attachSession') }}</span></label>
+        <label class="assistant-context-toggle"><input v-model="attachSession" type="checkbox" :disabled="!sessions.activeSession && selectedTargetSessions.length === 0"><span>{{ t('assistant.attachSession') }}</span></label>
         <label class="assistant-context-toggle"><input v-model="attachTerminalSelection" type="checkbox" :disabled="!ui.assistantTerminalSelection"><span>{{ t('assistant.attachTerminalSelection') }}</span></label>
         <label class="assistant-context-toggle"><input v-model="attachEvents" type="checkbox" :disabled="recentEvents.length === 0"><span>{{ t('assistant.attachEvents', { count: recentEvents.length }) }}</span></label>
         <label class="assistant-context-toggle"><input v-model="attachMonitor" type="checkbox" :disabled="!monitor.snapshot"><span>{{ t('assistant.attachMonitor') }}</span></label>
@@ -1040,7 +1203,8 @@ onBeforeUnmount(() => {
         </select>
         <div>{{ t('assistant.tunnelFailurePreview', { kind: selectedTunnelFailure.kind, bindHost: selectedTunnelFailure.bindHost, bindPort: selectedTunnelFailure.bindPort, target: selectedTunnelFailure.kind === 'dynamic' ? t('assistant.dynamicTarget') : `${selectedTunnelTargetHost ?? t('assistant.targetHostOmitted')}:${selectedTunnelFailure.targetPort ?? '—'}`, errorCode: selectedTunnelFailure.lastError?.code ?? '—' }) }}</div>
       </div>
-      <div v-if="attachSession && sessions.activeSession" class="assistant-context-preview">{{ t('assistant.sessionContextPreview', { host: sessions.activeSession.host }) }}</div>
+      <div v-if="(attachSession || selectedTargetSessions.length > 1) && selectedTargetSessions.length > 0" class="assistant-context-preview">{{ t('assistant.sessionContextPreview', { host: selectedTargetSessions.map((item) => sessionTargetName(item)).join(', ') }) }}</div>
+      <div v-else-if="attachSession && sessions.activeSession" class="assistant-context-preview">{{ t('assistant.sessionContextPreview', { host: sessions.activeSession.host }) }}</div>
       <p class="assistant-history-note"><Database :size="12" /><span>{{ t('assistant.localHistoryNotice') }}</span></p>
     </section>
 

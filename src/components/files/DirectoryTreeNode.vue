@@ -8,6 +8,7 @@ const props = defineProps<{
   node: DirectoryTreeEntry;
   level: number;
   activePath: string;
+  locatedPath?: string | null | undefined;
   childrenByPath: Record<string, DirectoryTreeEntry[]>;
   expandedPaths: string[];
   loadingPaths: string[];
@@ -37,7 +38,11 @@ const children = computed(() => props.childrenByPath[props.node.path] ?? []);
   >
     <div
       class="directory-tree-row"
-      :class="{ active: activePath === node.path, 'drop-target': dropTargetPath === node.path }"
+      :class="{
+        active: activePath === node.path,
+        located: locatedPath === node.path,
+        'drop-target': dropTargetPath === node.path,
+      }"
       :style="{ paddingInlineStart: `${(level - 1) * 13 + 3}px` }"
       :data-tree-drop-path="node.path"
       :data-tree-drop-pane="pane"
@@ -70,6 +75,7 @@ const children = computed(() => props.childrenByPath[props.node.path] ?? []);
         :node="child"
         :level="level + 1"
         :active-path="activePath"
+        :located-path="locatedPath"
         :children-by-path="childrenByPath"
         :expanded-paths="expandedPaths"
         :loading-paths="loadingPaths"

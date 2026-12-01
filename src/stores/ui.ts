@@ -41,6 +41,7 @@ export const useUiStore = defineStore('ui', () => {
   const assistantOpen = ref(false);
   const overviewOpen = ref(false);
   const commandPaletteOpen = ref(false);
+  const commandHistoryOpen = ref(false);
   const monitorDetailsView = ref<MonitorDetailsView | null>(null);
   const dockerDialogOpen = ref(false);
   const opsDialogCategory = ref<OpsCategory | null>(null);
@@ -79,6 +80,18 @@ export const useUiStore = defineStore('ui', () => {
 
   function closeCommandPalette(): void {
     commandPaletteOpen.value = false;
+  }
+
+  function openCommandHistory(): void {
+    commandHistoryOpen.value = true;
+  }
+
+  function closeCommandHistory(): void {
+    commandHistoryOpen.value = false;
+  }
+
+  function toggleCommandHistory(): void {
+    commandHistoryOpen.value = !commandHistoryOpen.value;
   }
 
   function openMonitorDetails(view: MonitorDetailsView = 'overview'): void {
@@ -275,6 +288,7 @@ export const useUiStore = defineStore('ui', () => {
     assistantOpen,
     overviewOpen,
     commandPaletteOpen,
+    commandHistoryOpen,
     monitorDetailsView,
     dockerDialogOpen,
     opsDialogCategory,
@@ -287,6 +301,9 @@ export const useUiStore = defineStore('ui', () => {
     openSettings,
     openCommandPalette,
     closeCommandPalette,
+    openCommandHistory,
+    closeCommandHistory,
+    toggleCommandHistory,
     openMonitorDetails,
     closeMonitorDetails,
     openDockerDialog,

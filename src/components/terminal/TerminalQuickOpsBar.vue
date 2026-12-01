@@ -6,6 +6,7 @@ import {
   Cpu,
   FileText,
   HardDrive,
+  History,
   Network,
   Radar,
   Route,
@@ -19,6 +20,7 @@ import type { MonitorDetailsView, OpsCategory, SessionState } from '@/types/cont
 const props = defineProps<{
   focused: boolean;
   connected: boolean;
+  terminalConnected?: boolean;
   sessionState: SessionState;
   environment: string;
   environmentTone: 'production' | 'staging' | 'development' | 'local';
@@ -36,6 +38,11 @@ const emit = defineEmits<{
 }>();
 
 const ui = useUiStore();
+
+function openCommandHistory(): void {
+  if (!(props.terminalConnected ?? props.connected)) return;
+  ui.toggleCommandHistory();
+}
 
 function openMonitor(view: MonitorDetailsView): void {
   if (!props.connected) return;
@@ -103,6 +110,16 @@ function openOps(category: OpsCategory): void {
     </div>
 
     <div class="terminal-quick-ops" role="toolbar" :aria-label="t('quickOps.barLabel')">
+      <button
+        type="button"
+        class="quick-op-button"
+        :class="{ active: ui.commandHistoryOpen }"
+        :disabled="!(terminalConnected ?? connected)"
+        :title="t('quickOps.commandHistoryHint')"
+        @click="openCommandHistory"
+      >
+        <History :size="12" />{{ t('quickOps.commandHistory') }}
+      </button>
       <button
         type="button"
         class="quick-op-button"

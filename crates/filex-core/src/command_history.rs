@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use filex_contracts::{AppError, ProfileCommandHistoryEntry, RemoteState};
 
-pub const MAX_PROFILE_COMMAND_HISTORY_ENTRIES: usize = 200;
+pub const MAX_PROFILE_COMMAND_HISTORY_ENTRIES: usize = 30;
 pub const MAX_HISTORY_COMMAND_CHARS: usize = 4_096;
 
 pub trait CommandHistoryRepository: Send + Sync {

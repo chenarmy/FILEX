@@ -40,6 +40,7 @@ import DockerDialog from '@/components/docker/DockerDialog.vue';
 import OpsDetailsDialog from '@/components/ops/OpsDetailsDialog.vue';
 import InspectorPane from '@/components/inspector/InspectorPane.vue';
 import CommandPalette from '@/components/dialogs/CommandPalette.vue';
+import CommandHistoryDialog from '@/components/dialogs/CommandHistoryDialog.vue';
 import AssistantPanel from '@/components/assistant/AssistantPanel.vue';
 import TaskDrawer from '@/components/tasks/TaskDrawer.vue';
 import StatusBar from '@/components/layout/StatusBar.vue';
@@ -65,6 +66,7 @@ import {
   type KeyboardShortcutAction,
 } from '@/utils/keyboardShortcuts';
 import { hasCapability, isLocalSession } from '@/domain/sessionCapabilities';
+import { createAltLongPressController } from '@/domain/terminalInteractions';
 
 const connections = useConnectionsStore();
 const docker = useDockerStore();
@@ -90,6 +92,7 @@ const activeActivityCount = computed(() => (
 watch(
   () => sessions.activeSessionId,
   (nextSessionId) => {
+    ui.closeCommandHistory();
     ui.closeMonitorDetails();
     ui.closeDockerDialog();
     ui.closeOpsDialog();
@@ -122,6 +125,56 @@ const desktopWindowControls = desktopWindowControlsAvailable();
 const windowMaximized = ref(false);
 let windowControlsDisposed = false;
 let removeWindowResizeListener: (() => void) | null = null;
+
+function canOpenCommandHistoryViaAltLongPress(): boolean {
+  if (sessions.activeSession?.state !== 'connected') return false;
+  if (
+    ui.settingsOpen
+    || ui.commandPaletteOpen
+    || ui.commandHistoryOpen
+    || ui.addProfileOpen
+    || ui.quickConnectOpen
+    || ui.localTerminalDialogOpen
+    || ui.keyProxyLibraryOpen
+    || ui.sshImportOpen
+    || ui.transferDialog
+    || ui.tunnelDialogOpen
+    || ui.confirmation
+    || ui.monitorDetailsView !== null
+    || ui.dockerDialogOpen
+    || ui.opsDialogCategory !== null
+    || Boolean(sessions.challenge && sessions.challenge.trust !== 'trusted')
+    || Boolean(sessions.passwordProfileId)
+    || Boolean(sessions.privateKeyPassphraseProfileId)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+const altLongPress = createAltLongPressController({
+  onTrigger: () => {
+    if (canOpenCommandHistoryViaAltLongPress()) {
+      ui.openCommandHistory();
+    }
+  },
+});
+
+function handleAltLongPressKeydown(event: KeyboardEvent): void {
+  altLongPress.handleKeydown(event);
+}
+
+function handleAltLongPressKeyup(event: KeyboardEvent): void {
+  altLongPress.handleKeyup(event);
+}
+
+function cancelAltLongPress(): void {
+  altLongPress.cancel();
+}
+
+function handleVisibilityChange(): void {
+  if (document.hidden) altLongPress.cancel();
+}
 const sessionErrorVisible = computed(() => sessions.error !== null
   && sessions.passwordProfileId === null
   && sessions.privateKeyPassphraseProfileId === null
@@ -443,6 +496,7 @@ function handleShortcut(event: KeyboardEvent): void {
   }
   if (
     ui.addProfileOpen
+    || ui.commandHistoryOpen
     || ui.quickConnectOpen
     || ui.localTerminalDialogOpen
     || ui.keyProxyLibraryOpen
@@ -503,6 +557,11 @@ function handleTitlebarPointerDown(event: PointerEvent): void {
 
 onMounted(() => {
   window.addEventListener('keydown', handleShortcut, true);
+  window.addEventListener('keydown', handleAltLongPressKeydown, true);
+  window.addEventListener('keyup', handleAltLongPressKeyup, true);
+  window.addEventListener('blur', cancelAltLongPress);
+  window.addEventListener('pointerdown', cancelAltLongPress, true);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
   if (!desktopWindowControls) return;
   void isCurrentWindowMaximized().then((maximized) => {
     if (!windowControlsDisposed) windowMaximized.value = maximized;
@@ -520,7 +579,13 @@ onMounted(() => {
 onBeforeUnmount(() => {
   windowControlsDisposed = true;
   removeWindowResizeListener?.();
+  altLongPress.dispose();
   window.removeEventListener('keydown', handleShortcut, true);
+  window.removeEventListener('keydown', handleAltLongPressKeydown, true);
+  window.removeEventListener('keyup', handleAltLongPressKeyup, true);
+  window.removeEventListener('blur', cancelAltLongPress);
+  window.removeEventListener('pointerdown', cancelAltLongPress, true);
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 </script>
 
@@ -785,6 +850,11 @@ onBeforeUnmount(() => {
       :commands="commandPaletteCommands"
       @select="runCommand"
       @close="ui.closeCommandPalette"
+    />
+    <CommandHistoryDialog
+      v-if="ui.commandHistoryOpen"
+      @close="ui.closeCommandHistory"
+      @terminal-focus="terminalWorkspace?.focusActiveTerminal()"
     />
     <MonitorDetailsDialog
       v-if="ui.monitorDetailsView"

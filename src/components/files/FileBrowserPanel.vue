@@ -69,6 +69,11 @@ import { formatTransferSpeed } from '@/domain/transferSpeed';
 import { hasCapability, isLocalSession } from '@/domain/sessionCapabilities';
 import { directoryAncestors, directoryRoot, missingAncestorDirectories } from '@/domain/directoryNavigation';
 import {
+  normalizeConnectionPathKey,
+  readLastVisitedRemotePath,
+  writeLastVisitedRemotePath,
+} from '@/domain/lastVisitedPath';
+import {
   completedTransferAffectsLocalListing,
   completedTransferAffectsRemoteListing,
 } from '@/domain/transferRefresh';
@@ -242,6 +247,25 @@ const pathDrafts = reactive<Record<'local' | 'remote', string>>({ local: '', rem
 const expandedLocalTreePaths = ref<string[]>([]);
 const paneBySession = new Map<string, 'local' | 'remote'>();
 const viewBySession = new Map<string, 'files' | 'commands' | 'editor'>();
+const restoredRememberedPathSessions = new Set<string>();
+const directoryTreeRefs: Record<'local' | 'remote', { scrollToActive: () => Promise<void> } | null> = {
+  local: null,
+  remote: null,
+};
+
+function bindDirectoryTreeRef(pane: 'local' | 'remote', instance: Element | ComponentPublicInstance | null): void {
+  if (instance && typeof instance === 'object' && 'scrollToActive' in instance) {
+    directoryTreeRefs[pane] = instance as unknown as { scrollToActive: () => Promise<void> };
+  } else {
+    directoryTreeRefs[pane] = null;
+  }
+}
+
+async function locateDirectoryInTree(pane: 'local' | 'remote', currentPath: string): Promise<void> {
+  if (!currentPath || currentPath === '.') return;
+  await syncTreePath(pane, currentPath);
+  await directoryTreeRefs[pane]?.scrollToActive();
+}
 
 function expandedPathsFor(pane: 'local' | 'remote'): string[] {
   return pane === 'local' ? expandedLocalTreePaths.value : sftp.expandedTreePaths;
@@ -342,6 +366,14 @@ async function syncTreePath(pane: 'local' | 'remote', path: string): Promise<voi
   }
 }
 
+function connectionPathKeyForSession(sessionId: string | null | undefined): string | null {
+  if (!sessionId) return null;
+  const session = sessions.summaries.find((item) => item.id === sessionId) ?? null;
+  if (!session || isLocalSession(session)) return null;
+  const profileName = sessions.profileForSession(session)?.name;
+  return normalizeConnectionPathKey(profileName, `${session.username}@${session.host}:${session.port}`);
+}
+
 async function loadRemotePath(
   sessionId: string,
   path: string,
@@ -352,6 +384,18 @@ async function loadRemotePath(
     sessions.setSessionCwd(sessionId, sftp.path);
   }
   return loaded;
+}
+
+async function loadInitialRemotePath(sessionId: string): Promise<void> {
+  const connectionKey = connectionPathKeyForSession(sessionId);
+  const rememberedPath = readLastVisitedRemotePath(connectionKey);
+  if (rememberedPath) {
+    restoredRememberedPathSessions.add(sessionId);
+    const loaded = await loadRemotePath(sessionId, rememberedPath);
+    if (loaded) return;
+    restoredRememberedPathSessions.delete(sessionId);
+  }
+  await loadRemotePath(sessionId, terminalCwd.value && followTerminal.value ? terminalCwd.value : '.');
 }
 
 const bookmarkMenuPane = ref<'local' | 'remote' | null>(null);
@@ -421,7 +465,13 @@ watch(
     pathDrafts.local = localPath;
     pathDrafts.remote = remotePath;
     if (localPath) void syncTreePath('local', localPath);
-    if (remoteSessionId && remotePath && remotePath !== '.') void syncTreePath('remote', remotePath);
+    if (remoteSessionId && remotePath && remotePath !== '.') {
+      void syncTreePath('remote', remotePath);
+      if (remotePath.startsWith('/')) {
+        const connectionKey = connectionPathKeyForSession(remoteSessionId);
+        if (connectionKey) writeLastVisitedRemotePath(connectionKey, remotePath);
+      }
+    }
   },
   { immediate: true },
 );
@@ -642,7 +692,7 @@ watch(
         && previous[1] !== 'connected',
       );
       if (!restored || reconnectedSameSession) {
-        void loadRemotePath(sessionId, terminalCwd.value && followTerminal.value ? terminalCwd.value : '.');
+        void loadInitialRemotePath(sessionId);
       }
     } else if (!sessionId || state !== 'connected' || !canSftp) {
       sftp.activateSession(null);
@@ -681,6 +731,10 @@ watch(
     if (!session || session.id !== sessionId || session.state !== 'connected' || !hasCapability(session, 'sftp')) return;
     if (sftp.sessionId === sessionId && sftp.path === cwd) return;
     if (previous?.[0] !== sessionId && sftp.hasSessionState(sessionId)) return;
+    if (restoredRememberedPathSessions.has(sessionId) && !previous?.[1]) {
+      restoredRememberedPathSessions.delete(sessionId);
+      return;
+    }
     const preserveExisting = sftp.sessionId === sessionId;
     const loaded = await loadRemotePath(sessionId, cwd, { preserveOnError: preserveExisting });
     if (!loaded && sftp.sessionId === sessionId && sftp.path.startsWith('/') && sessions.sessionCwd(sessionId) === cwd) {
@@ -2767,6 +2821,7 @@ const views: Array<{ id: 'files' | 'commands' | 'editor'; label: Parameters<type
         </header>
         <div class="file-browser-pane-content">
           <DirectoryTree
+            :ref="(el) => bindDirectoryTreeRef(pane.id, el)"
             :root-path="directoryRoot(pane.path || '/')"
             :active-path="pane.path"
             :label="t('files.directoryTree')"
@@ -2778,6 +2833,7 @@ const views: Array<{ id: 'files' | 'commands' | 'editor'; label: Parameters<type
             :drop-target-path="activeInternalDrag?.pane === pane.id ? treeDropTargetPath : null"
             @navigate="navigatePanePath(pane.id, $event)"
             @toggle="toggleTreePath(pane.id, $event)"
+            @locate="locateDirectoryInTree(pane.id, pane.path)"
           />
           <div
             :ref="(el) => bindPaneListElement(pane.id, el)"

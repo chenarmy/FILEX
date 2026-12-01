@@ -167,12 +167,12 @@ mod tests {
     }
 
     #[test]
-    fn sqlite_history_deduplicates_prunes_to_200_and_cascades_on_profile_delete() {
+    fn sqlite_history_deduplicates_prunes_to_30_and_cascades_on_profile_delete() {
         let repo = std::sync::Arc::new(SqliteProfileRepository::open_in_memory().expect("db"));
         let service = CommandHistoryService::new(repo.clone());
         let profile_id = create_test_profile(&repo, "node-a");
 
-        for idx in 0..205 {
+        for idx in 0..35 {
             repo.upsert_and_prune(
                 &ProfileCommandHistoryEntry {
                     id: format!("cmd-{idx}"),
@@ -186,8 +186,8 @@ mod tests {
         }
 
         let listed = service.list(&profile_id).expect("list");
-        assert_eq!(listed.len(), 200);
-        assert_eq!(listed.first().expect("first").command, "echo step-204");
+        assert_eq!(listed.len(), 30);
+        assert_eq!(listed.first().expect("first").command, "echo step-34");
         assert_eq!(listed.last().expect("last").command, "echo step-5");
 
         // Re-inserting an older command promotes it to newest without duplicating.
@@ -202,7 +202,7 @@ mod tests {
         )
         .expect("dedup");
         let after_dedup = service.list(&profile_id).expect("dedup list");
-        assert_eq!(after_dedup.len(), 200);
+        assert_eq!(after_dedup.len(), 30);
         assert_eq!(
             after_dedup.first().expect("promoted").command,
             "echo step-10"
