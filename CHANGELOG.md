@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-12-01
+
+### Added
+
+- **Multi-Direction Resizable & Expandable Activity Drawer** (`TaskDrawer.vue`, `src/domain/taskDrawerResize.ts`, `safeSettingsRepository.ts`, `crates/filex-contracts`, `crates/filex-core`):
+  - Added top-edge, inline-start edge, and top-inline-start corner drag handles (with RTL support, keyboard arrow resizing, and text-selection suppression during drag) plus a header **Expand / Restore** toggle button.
+  - Added persisted `taskDrawerWidth` (`420–2400 px`, default `720 px`, backward-compatible with older settings files) and expanded `taskDrawerHeight` (`96–1600 px`, default `260 px`).
+
+### Fixed
+
+- **Clipped Transfer Status & Speed in Activity Drawer** (`TaskDrawer.vue`, `workbench.css`): widened the transfer progress column responsively, allowed transfer status/bytes/speed badges to wrap cleanly without truncation, stacked progress cleanly in narrow widths via container queries, made drawer tabs horizontally scrollable, and added full-path hover tooltips.
+- **Windows Stack Budget for File Copy & Checksum Futures** (`src-tauri/src/lib.rs`, `src-tauri/src/session_runtime.rs`): heap-allocated 64 KiB stream-copy and SHA-256 checksum buffers (`vec![0_u8; ...]`) so async futures stay compact within Windows thread stack budgets, backed by a regression size test.
+
 ## [0.1.22] - 2026-11-26
 
 ### Added
