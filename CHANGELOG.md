@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.1.24] - 2026-12-01
+
+### Added
+
+- **AI Assistant Target Connection Memory & Multi-Host Collaborative Analysis** (`src/domain/assistantTargets.ts`, `src/domain/assistantExec.ts`, `src/stores/assistant.ts`, `AssistantPanel.vue`, `src-tauri/src/lib.rs`): added a multi-select target connection picker in the AI Assistant that remembers the last selected connection(s) across restarts, supports attaching and diagnosing multiple connected SSH servers collaboratively (with per-target `filex-exec-v1` routing and isolated session approvals), and offers 1-click reconnect for remembered offline profiles.
+- **Last-Visited Remote Path Memory per Connection Name** (`src/domain/lastVisitedPath.ts`, `FileBrowserPanel.vue`): remembered the last visited SFTP directory keyed by connection name and automatically restored it on next open with graceful fallback to `.` if the path is no longer accessible.
+- **Directory Navigation Locate-Current-Folder Button** (`DirectoryTree.vue`, `DirectoryTreeNode.vue`, `FileBrowserPanel.vue`): added a locate icon button in the directory tree header that expands ancestors, smoothly scrolls to the active folder, and briefly highlights it.
+- **Terminal Command History Window & Hold-Alt Shortcut (Latest 30 Commands)** (`CommandHistoryDialog.vue`, `TerminalQuickOpsBar.vue`, `TerminalPane.vue`, `WorkbenchShell.vue`, `src/domain/terminalCommandTracker.ts`, `src/domain/terminalInteractions.ts`, `crates/filex-core/src/command_history.rs`): added a **History** (`历史命令`) button to the left of **System** (`系统监控`) and a global long-press `Alt` trigger to open a searchable recent-30 command history dialog supporting copy, insert into terminal, and insert-and-run (`Enter`), along with automatic terminal command capture that filters out sensitive prompts, secrets, and alternate-screen TUI sessions.
+
+### Fixed
+
+- **Dual-Pane File Browser Table Layout & Missing Filenames** (`src/styles/workbench.css`): scoped `.file-browser-dual .file-row` to `:not(.file-table-row)` and enabled inline container queries on `.file-browser-panel .file-browser-pane` so split dual-pane file listings preserve column alignment and display full filenames cleanly.
+
 ## [0.1.23] - 2026-12-01
 
 ### Added
