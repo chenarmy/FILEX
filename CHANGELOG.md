@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-12-03
+
+### Fixed
+
+- **AI Assistant SSE Response Safety Limits** (`src-tauri/src/lib.rs`, `docs/AI_ASSISTANT_DESIGN.md`): raised raw SSE response collection bounds from 1 MB to 16 MiB and per-line/event buffer bounds from 250 KB to 1 MiB to handle verbose OpenAI-compatible SSE envelopes and long reasoning-model outputs without false `ASSISTANT_RESPONSE_LIMIT` failures, while bounding emitted visible text to 1 MiB and scanning incoming chunks line-by-line.
+
 ## [0.1.24] - 2026-12-01
 
 ### Added
