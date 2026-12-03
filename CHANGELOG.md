@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.26] - 2026-12-03
+
+### Added
+
+- **Resizable File Table Column Headers** (`src/domain/fileTableColumns.ts`, `FileBrowserPanel.vue`, `src/styles/workbench.css`, `tests/fileTableColumns.test.ts`): added draggable column resize handles on all 6 file browser header columns (`Name`, `Size`, `Type`, `Modified`, `Permissions`, `Owner/Group`) with zero-jump initial width snapshotting, per-pane persistence (`local` / `remote`), double-click / `Home` reset to default proportional widths, keyboard arrow resizing, RTL support, and synchronized horizontal scrolling (including virtualized lists) so long filenames can be widened up to `1200px` cleanly.
+
 ## [0.1.25] - 2026-12-03
 
 ### Fixed
