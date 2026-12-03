@@ -1345,6 +1345,8 @@ export const enUS: Record<MessageKey, string> = {
   'files.columnModified': 'Modified',
   'files.columnPermissions': 'Permissions',
   'files.columnOwner': 'Owner/Group',
+  'files.resizeColumn': 'Resize {column} column',
+  'files.resizeColumnHint': 'Drag to resize column; double-click to reset widths',
   'files.typeFile': 'File',
   'files.typeDirectory': 'Folder',
   'files.typeSymlink': 'Link',

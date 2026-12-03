@@ -1343,6 +1343,8 @@ export const zhCN = {
   'files.columnModified': '修改时间',
   'files.columnPermissions': '权限',
   'files.columnOwner': '用户/用户组',
+  'files.resizeColumn': '调整「{column}」列宽',
+  'files.resizeColumnHint': '拖动调整列宽，双击恢复默认列宽',
   'files.typeFile': '文件',
   'files.typeDirectory': '文件夹',
   'files.typeSymlink': '链接',

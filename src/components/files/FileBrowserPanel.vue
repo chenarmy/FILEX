@@ -74,6 +74,19 @@ import {
   writeLastVisitedRemotePath,
 } from '@/domain/lastVisitedPath';
 import {
+  DEFAULT_FILE_TABLE_COLUMN_WIDTHS,
+  FILE_TABLE_COLUMN_LIMITS,
+  FILE_TABLE_COLUMN_ORDER,
+  buildFileTableColumnStyle,
+  clampFileTableColumnWidth,
+  readPersistedFileTableColumns,
+  writePersistedFileTableColumns,
+  type FileTableColumnKey,
+  type FileTableColumnWidths,
+  type FileTablePaneId,
+  type PersistedFileTableColumns,
+} from '@/domain/fileTableColumns';
+import {
   completedTransferAffectsLocalListing,
   completedTransferAffectsRemoteListing,
 } from '@/domain/transferRefresh';
@@ -248,6 +261,105 @@ const expandedLocalTreePaths = ref<string[]>([]);
 const paneBySession = new Map<string, 'local' | 'remote'>();
 const viewBySession = new Map<string, 'files' | 'commands' | 'editor'>();
 const restoredRememberedPathSessions = new Set<string>();
+const columnWidths = reactive<PersistedFileTableColumns>(readPersistedFileTableColumns());
+const activeColumnResize = ref<{ pane: FileTablePaneId; column: FileTableColumnKey } | null>(null);
+let stopActiveColumnResize: (() => void) | null = null;
+
+function snapshotPaneColumnWidths(pane: FileTablePaneId, headerEl: HTMLElement | null): FileTableColumnWidths {
+  if (columnWidths[pane]) {
+    return { ...columnWidths[pane] };
+  }
+  const snapshot: FileTableColumnWidths = { ...DEFAULT_FILE_TABLE_COLUMN_WIDTHS };
+  if (headerEl) {
+    for (const key of FILE_TABLE_COLUMN_ORDER) {
+      const cell = headerEl.querySelector<HTMLElement>(`[data-col-key="${key}"]`);
+      if (!cell) continue;
+      const width = cell.getBoundingClientRect().width;
+      if (width > 0) {
+        snapshot[key] = clampFileTableColumnWidth(key, width);
+      }
+    }
+  }
+  return snapshot;
+}
+
+function beginColumnResize(pane: FileTablePaneId, column: FileTableColumnKey, event: PointerEvent): void {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  stopActiveColumnResize?.();
+
+  const headerEl = (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.file-table-header') ?? null;
+  const startWidths = snapshotPaneColumnWidths(pane, headerEl);
+  columnWidths[pane] = startWidths;
+  const startX = event.clientX;
+  const startColumnWidth = startWidths[column];
+  const direction = document.documentElement.dir === 'rtl' ? -1 : 1;
+
+  activeColumnResize.value = { pane, column };
+  document.body.classList.add('is-resizing-columns');
+
+  const onMove = (moveEvent: PointerEvent) => {
+    const delta = (moveEvent.clientX - startX) * direction;
+    const current = columnWidths[pane] ?? startWidths;
+    columnWidths[pane] = {
+      ...current,
+      [column]: clampFileTableColumnWidth(column, startColumnWidth + delta),
+    };
+  };
+
+  const cleanup = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onEnd);
+    window.removeEventListener('pointercancel', onEnd);
+    document.body.classList.remove('is-resizing-columns');
+    activeColumnResize.value = null;
+    stopActiveColumnResize = null;
+  };
+
+  const onEnd = () => {
+    cleanup();
+    writePersistedFileTableColumns(columnWidths);
+  };
+
+  stopActiveColumnResize = cleanup;
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onEnd, { once: true });
+  window.addEventListener('pointercancel', onEnd, { once: true });
+}
+
+function resetPaneColumnWidths(pane: FileTablePaneId): void {
+  stopActiveColumnResize?.();
+  columnWidths[pane] = null;
+  writePersistedFileTableColumns(columnWidths);
+}
+
+function resizeColumnByKeyboard(pane: FileTablePaneId, column: FileTableColumnKey, event: KeyboardEvent): void {
+  if (event.key === 'Home') {
+    event.preventDefault();
+    resetPaneColumnWidths(pane);
+    return;
+  }
+  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  const headerEl = (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.file-table-header') ?? null;
+  const current = snapshotPaneColumnWidths(pane, headerEl);
+  const direction = document.documentElement.dir === 'rtl' ? -1 : 1;
+  const step = (event.key === 'ArrowRight' ? 16 : -16) * direction;
+  columnWidths[pane] = {
+    ...current,
+    [column]: clampFileTableColumnWidth(column, current[column] + step),
+  };
+  writePersistedFileTableColumns(columnWidths);
+}
+
+function isResizingColumn(pane: FileTablePaneId, column: FileTableColumnKey): boolean {
+  return activeColumnResize.value?.pane === pane && activeColumnResize.value?.column === column;
+}
+
+function columnResizeValueNow(pane: FileTablePaneId, column: FileTableColumnKey): number {
+  return columnWidths[pane]?.[column] ?? FILE_TABLE_COLUMN_LIMITS[column].default;
+}
 const directoryTreeRefs: Record<'local' | 'remote', { scrollToActive: () => Promise<void> } | null> = {
   local: null,
   remote: null,
@@ -811,6 +923,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   panelUnmounted = true;
+  stopActiveColumnResize?.();
   endPaneEntryDrag();
   filePaneKeyboard.dispose();
   if (typeof window !== 'undefined') {
@@ -2840,11 +2953,15 @@ const views: Array<{ id: 'files' | 'commands' | 'editor'; label: Parameters<type
             tabindex="-1"
             class="file-list file-table"
             :data-pane="pane.id"
-            :class="{ 'file-list-drop-target': (pane.id === 'remote' && nativeDropActive) || (pane.id === 'local' && localDropActive) }"
+            :style="buildFileTableColumnStyle(columnWidths[pane.id])"
+            :class="{
+              'custom-columns': columnWidths[pane.id] !== null,
+              'file-list-drop-target': (pane.id === 'remote' && nativeDropActive) || (pane.id === 'local' && localDropActive),
+            }"
             @contextmenu.prevent="openContextMenu(null, pane.id, $event)"
           >
-            <div class="file-table-header mono" aria-hidden="true">
-              <span class="file-cell file-cell-name">
+            <div class="file-table-header mono">
+              <span class="file-table-header-cell file-cell file-cell-name" data-col-key="name">
                 <label
                   class="file-header-check-hit"
                   :title="t('files.selectAllEntries')"
@@ -2861,13 +2978,113 @@ const views: Array<{ id: 'files' | 'commands' | 'editor'; label: Parameters<type
                     @change="toggleSelectAllPane(pane.id)"
                   >
                 </label>
-                <span>{{ t('files.columnName') }}</span>
+                <span class="file-header-label">{{ t('files.columnName') }}</span>
+                <span
+                  class="file-col-resizer"
+                  :class="{ resizing: isResizingColumn(pane.id, 'name') }"
+                  role="separator"
+                  tabindex="0"
+                  aria-orientation="vertical"
+                  :aria-label="t('files.resizeColumn', { column: t('files.columnName') })"
+                  :aria-valuemin="FILE_TABLE_COLUMN_LIMITS.name.min"
+                  :aria-valuemax="FILE_TABLE_COLUMN_LIMITS.name.max"
+                  :aria-valuenow="columnResizeValueNow(pane.id, 'name')"
+                  :title="t('files.resizeColumnHint')"
+                  @pointerdown="beginColumnResize(pane.id, 'name', $event)"
+                  @dblclick.stop.prevent="resetPaneColumnWidths(pane.id)"
+                  @keydown.stop="resizeColumnByKeyboard(pane.id, 'name', $event)"
+                />
               </span>
-              <span>{{ t('files.columnSize') }}</span>
-              <span>{{ t('files.columnType') }}</span>
-              <span>{{ t('files.columnModified') }}</span>
-              <span>{{ t('files.columnPermissions') }}</span>
-              <span>{{ t('files.columnOwner') }}</span>
+              <span class="file-table-header-cell" data-col-key="size">
+                <span class="file-header-label">{{ t('files.columnSize') }}</span>
+                <span
+                  class="file-col-resizer"
+                  :class="{ resizing: isResizingColumn(pane.id, 'size') }"
+                  role="separator"
+                  tabindex="0"
+                  aria-orientation="vertical"
+                  :aria-label="t('files.resizeColumn', { column: t('files.columnSize') })"
+                  :aria-valuemin="FILE_TABLE_COLUMN_LIMITS.size.min"
+                  :aria-valuemax="FILE_TABLE_COLUMN_LIMITS.size.max"
+                  :aria-valuenow="columnResizeValueNow(pane.id, 'size')"
+                  :title="t('files.resizeColumnHint')"
+                  @pointerdown="beginColumnResize(pane.id, 'size', $event)"
+                  @dblclick.stop.prevent="resetPaneColumnWidths(pane.id)"
+                  @keydown.stop="resizeColumnByKeyboard(pane.id, 'size', $event)"
+                />
+              </span>
+              <span class="file-table-header-cell" data-col-key="type">
+                <span class="file-header-label">{{ t('files.columnType') }}</span>
+                <span
+                  class="file-col-resizer"
+                  :class="{ resizing: isResizingColumn(pane.id, 'type') }"
+                  role="separator"
+                  tabindex="0"
+                  aria-orientation="vertical"
+                  :aria-label="t('files.resizeColumn', { column: t('files.columnType') })"
+                  :aria-valuemin="FILE_TABLE_COLUMN_LIMITS.type.min"
+                  :aria-valuemax="FILE_TABLE_COLUMN_LIMITS.type.max"
+                  :aria-valuenow="columnResizeValueNow(pane.id, 'type')"
+                  :title="t('files.resizeColumnHint')"
+                  @pointerdown="beginColumnResize(pane.id, 'type', $event)"
+                  @dblclick.stop.prevent="resetPaneColumnWidths(pane.id)"
+                  @keydown.stop="resizeColumnByKeyboard(pane.id, 'type', $event)"
+                />
+              </span>
+              <span class="file-table-header-cell" data-col-key="modified">
+                <span class="file-header-label">{{ t('files.columnModified') }}</span>
+                <span
+                  class="file-col-resizer"
+                  :class="{ resizing: isResizingColumn(pane.id, 'modified') }"
+                  role="separator"
+                  tabindex="0"
+                  aria-orientation="vertical"
+                  :aria-label="t('files.resizeColumn', { column: t('files.columnModified') })"
+                  :aria-valuemin="FILE_TABLE_COLUMN_LIMITS.modified.min"
+                  :aria-valuemax="FILE_TABLE_COLUMN_LIMITS.modified.max"
+                  :aria-valuenow="columnResizeValueNow(pane.id, 'modified')"
+                  :title="t('files.resizeColumnHint')"
+                  @pointerdown="beginColumnResize(pane.id, 'modified', $event)"
+                  @dblclick.stop.prevent="resetPaneColumnWidths(pane.id)"
+                  @keydown.stop="resizeColumnByKeyboard(pane.id, 'modified', $event)"
+                />
+              </span>
+              <span class="file-table-header-cell" data-col-key="permissions">
+                <span class="file-header-label">{{ t('files.columnPermissions') }}</span>
+                <span
+                  class="file-col-resizer"
+                  :class="{ resizing: isResizingColumn(pane.id, 'permissions') }"
+                  role="separator"
+                  tabindex="0"
+                  aria-orientation="vertical"
+                  :aria-label="t('files.resizeColumn', { column: t('files.columnPermissions') })"
+                  :aria-valuemin="FILE_TABLE_COLUMN_LIMITS.permissions.min"
+                  :aria-valuemax="FILE_TABLE_COLUMN_LIMITS.permissions.max"
+                  :aria-valuenow="columnResizeValueNow(pane.id, 'permissions')"
+                  :title="t('files.resizeColumnHint')"
+                  @pointerdown="beginColumnResize(pane.id, 'permissions', $event)"
+                  @dblclick.stop.prevent="resetPaneColumnWidths(pane.id)"
+                  @keydown.stop="resizeColumnByKeyboard(pane.id, 'permissions', $event)"
+                />
+              </span>
+              <span class="file-table-header-cell" data-col-key="owner">
+                <span class="file-header-label">{{ t('files.columnOwner') }}</span>
+                <span
+                  class="file-col-resizer"
+                  :class="{ resizing: isResizingColumn(pane.id, 'owner') }"
+                  role="separator"
+                  tabindex="0"
+                  aria-orientation="vertical"
+                  :aria-label="t('files.resizeColumn', { column: t('files.columnOwner') })"
+                  :aria-valuemin="FILE_TABLE_COLUMN_LIMITS.owner.min"
+                  :aria-valuemax="FILE_TABLE_COLUMN_LIMITS.owner.max"
+                  :aria-valuenow="columnResizeValueNow(pane.id, 'owner')"
+                  :title="t('files.resizeColumnHint')"
+                  @pointerdown="beginColumnResize(pane.id, 'owner', $event)"
+                  @dblclick.stop.prevent="resetPaneColumnWidths(pane.id)"
+                  @keydown.stop="resizeColumnByKeyboard(pane.id, 'owner', $event)"
+                />
+              </span>
             </div>
             <div v-if="pane.loading" class="task-empty">{{ t('inspector.loadingFiles') }}</div>
             <div v-else-if="pane.error" class="inline-notice error"><ShieldQuestion :size="14" /><span>{{ t(pane.error.messageKey as Parameters<typeof t>[0]) }}</span></div>
