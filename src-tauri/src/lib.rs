@@ -107,6 +107,9 @@ const ASSISTANT_CONTEXT_FILE_EXTENSIONS: &[&str] = &[
 ];
 const ASSISTANT_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const ASSISTANT_REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
+const ASSISTANT_RESPONSE_LINE_MAX_BYTES: usize = 1024 * 1024;
+const ASSISTANT_RESPONSE_RAW_MAX_BYTES: usize = 16 * 1024 * 1024;
+const ASSISTANT_RESPONSE_TEXT_MAX_BYTES: usize = 1024 * 1024;
 const COMMAND_SNIPPETS_KEY: &str = "command_snippets";
 const AUTO_BACKUP_RETENTION_COUNT: usize = 30;
 pub(crate) const PRIVATE_KEY_PASSPHRASE_MAX_BYTES: usize = 16 * 1024;
@@ -1500,12 +1503,20 @@ async fn stream_assistant_response(
             }
         };
         let mut stream = response.bytes_stream();
-        let mut pending = Vec::new();
-        let mut event_data = String::new();
-        let mut response_bytes = 0_usize;
-        let mut malformed_stream = false;
-        let mut stream_done = false;
-        'stream: loop {
+        let mut sse = AssistantSseStreamState::default();
+        let mut emit_chunk = |text: &str| {
+            let _ = app.emit(
+                "assistant-chunk",
+                AssistantChunk {
+                    request_id: request_id.clone(),
+                    text: text.to_owned(),
+                    done: false,
+                    error: None,
+                },
+            );
+        };
+        let mut stream_error: Option<AssistantSseError> = None;
+        loop {
             let next = tokio::select! {
                 biased;
                 _ = token.cancelled() => {
@@ -1523,41 +1534,24 @@ async fn stream_assistant_response(
                     return fail("ASSISTANT_PROVIDER_FAILED");
                 }
             };
-            response_bytes = response_bytes.saturating_add(bytes.len());
-            pending.extend_from_slice(&bytes);
-            if pending.len() > 256_000 || response_bytes > 1_000_000 {
-                return fail("ASSISTANT_RESPONSE_LIMIT");
-            }
-            while let Some(newline) = pending.iter().position(|byte| *byte == b'\n') {
-                let line = pending.drain(..=newline).collect::<Vec<_>>();
-                let line = String::from_utf8_lossy(&line);
-                match consume_assistant_sse_line(&line, &mut event_data, &app, &request_id) {
-                    Ok(true) => {
-                        stream_done = true;
-                        break 'stream;
-                    }
-                    Ok(false) => {}
-                    Err(()) => {
-                        malformed_stream = true;
-                        break 'stream;
-                    }
+            match sse.push_chunk(&bytes, &mut emit_chunk) {
+                Ok(true) => break,
+                Ok(false) => {}
+                Err(error) => {
+                    stream_error = Some(error);
+                    break;
                 }
             }
         }
-        if malformed_stream {
-            return fail("ASSISTANT_PROVIDER_FAILED");
-        }
-        if !stream_done && !pending.is_empty() {
-            let line = String::from_utf8_lossy(&pending);
-            if consume_assistant_sse_line(&line, &mut event_data, &app, &request_id).is_err() {
-                return fail("ASSISTANT_PROVIDER_FAILED");
+        if stream_error.is_none() {
+            if let Err(error) = sse.finish(&mut emit_chunk) {
+                stream_error = Some(error);
             }
         }
-        if !stream_done
-            && !event_data.is_empty()
-            && emit_assistant_sse_event(&event_data, &app, &request_id).is_err()
-        {
-            return fail("ASSISTANT_PROVIDER_FAILED");
+        match stream_error {
+            Some(AssistantSseError::LimitExceeded) => return fail("ASSISTANT_RESPONSE_LIMIT"),
+            Some(AssistantSseError::Malformed) => return fail("ASSISTANT_PROVIDER_FAILED"),
+            None => {}
         }
         let _ = app.emit(
             "assistant-chunk",
@@ -1831,64 +1825,134 @@ fn assistant_error(code: &str) -> AppError {
     }
 }
 
-fn consume_assistant_sse_line(
-    line: &str,
-    event_data: &mut String,
-    app: &tauri::AppHandle,
-    request_id: &str,
-) -> Result<bool, ()> {
-    let line = line
-        .strip_suffix('\n')
-        .unwrap_or(line)
-        .trim_end_matches('\r')
-        .trim_start_matches('\u{feff}');
-    if line.is_empty() {
-        if event_data.is_empty() {
-            return Ok(false);
-        }
-        return emit_assistant_sse_event(event_data, app, request_id).inspect(|_done| {
-            event_data.clear();
-        });
-    }
-    let Some(data) = line.strip_prefix("data:") else {
-        return Ok(false);
-    };
-    if !event_data.is_empty() {
-        event_data.push('\n');
-    }
-    event_data.push_str(data.strip_prefix(' ').unwrap_or(data));
-    Ok(false)
+#[derive(Debug, PartialEq, Eq)]
+enum AssistantSseError {
+    Malformed,
+    LimitExceeded,
 }
 
-fn emit_assistant_sse_event(
-    data: &str,
-    app: &tauri::AppHandle,
-    request_id: &str,
-) -> Result<bool, ()> {
-    let data = data.trim();
-    if data == "[DONE]" {
-        return Ok(true);
-    }
-    let value = serde_json::from_str::<serde_json::Value>(data).map_err(|_| ())?;
-    if value.get("error").is_some_and(|error| !error.is_null()) {
-        return Err(());
-    }
-    if let Some(text) = value
-        .pointer("/choices/0/delta/content")
-        .and_then(serde_json::Value::as_str)
-        .filter(|text| !text.is_empty())
+#[derive(Default)]
+struct AssistantSseStreamState {
+    pending: Vec<u8>,
+    event_data: String,
+    response_bytes: usize,
+    emitted_text_bytes: usize,
+    stream_done: bool,
+}
+
+impl AssistantSseStreamState {
+    fn push_chunk<F>(&mut self, bytes: &[u8], emit: &mut F) -> Result<bool, AssistantSseError>
+    where
+        F: FnMut(&str),
     {
-        let _ = app.emit(
-            "assistant-chunk",
-            AssistantChunk {
-                request_id: request_id.to_owned(),
-                text: text.to_owned(),
-                done: false,
-                error: None,
-            },
-        );
+        self.response_bytes = self.response_bytes.saturating_add(bytes.len());
+        if self.response_bytes > ASSISTANT_RESPONSE_RAW_MAX_BYTES {
+            return Err(AssistantSseError::LimitExceeded);
+        }
+        let mut remaining = bytes;
+        while let Some(newline) = remaining.iter().position(|byte| *byte == b'\n') {
+            let segment = &remaining[..=newline];
+            if self.pending.len().saturating_add(segment.len()) > ASSISTANT_RESPONSE_LINE_MAX_BYTES
+            {
+                return Err(AssistantSseError::LimitExceeded);
+            }
+            self.pending.extend_from_slice(segment);
+            let line_bytes = std::mem::take(&mut self.pending);
+            let line = String::from_utf8_lossy(&line_bytes);
+            if self.consume_line(&line, emit)? {
+                self.stream_done = true;
+                return Ok(true);
+            }
+            remaining = &remaining[newline + 1..];
+        }
+        if !remaining.is_empty() {
+            if self.pending.len().saturating_add(remaining.len())
+                > ASSISTANT_RESPONSE_LINE_MAX_BYTES
+            {
+                return Err(AssistantSseError::LimitExceeded);
+            }
+            self.pending.extend_from_slice(remaining);
+        }
+        Ok(false)
     }
-    Ok(false)
+
+    fn finish<F>(&mut self, emit: &mut F) -> Result<(), AssistantSseError>
+    where
+        F: FnMut(&str),
+    {
+        if !self.stream_done && !self.pending.is_empty() {
+            let pending = std::mem::take(&mut self.pending);
+            let line = String::from_utf8_lossy(&pending);
+            if self.consume_line(&line, emit)? {
+                self.stream_done = true;
+            }
+        }
+        if !self.stream_done && !self.event_data.is_empty() {
+            let data = std::mem::take(&mut self.event_data);
+            let _ = self.emit_event(&data, emit)?;
+        }
+        Ok(())
+    }
+
+    fn consume_line<F>(&mut self, line: &str, emit: &mut F) -> Result<bool, AssistantSseError>
+    where
+        F: FnMut(&str),
+    {
+        let line = line
+            .strip_suffix('\n')
+            .unwrap_or(line)
+            .trim_end_matches('\r')
+            .trim_start_matches('\u{feff}');
+        if line.is_empty() {
+            if self.event_data.is_empty() {
+                return Ok(false);
+            }
+            let data = std::mem::take(&mut self.event_data);
+            return self.emit_event(&data, emit);
+        }
+        let Some(data) = line.strip_prefix("data:") else {
+            return Ok(false);
+        };
+        let payload = data.strip_prefix(' ').unwrap_or(data);
+        let added = payload
+            .len()
+            .saturating_add(usize::from(!self.event_data.is_empty()));
+        if self.event_data.len().saturating_add(added) > ASSISTANT_RESPONSE_LINE_MAX_BYTES {
+            return Err(AssistantSseError::LimitExceeded);
+        }
+        if !self.event_data.is_empty() {
+            self.event_data.push('\n');
+        }
+        self.event_data.push_str(payload);
+        Ok(false)
+    }
+
+    fn emit_event<F>(&mut self, data: &str, emit: &mut F) -> Result<bool, AssistantSseError>
+    where
+        F: FnMut(&str),
+    {
+        let data = data.trim();
+        if data == "[DONE]" {
+            return Ok(true);
+        }
+        let value = serde_json::from_str::<serde_json::Value>(data)
+            .map_err(|_| AssistantSseError::Malformed)?;
+        if value.get("error").is_some_and(|error| !error.is_null()) {
+            return Err(AssistantSseError::Malformed);
+        }
+        if let Some(text) = value
+            .pointer("/choices/0/delta/content")
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.is_empty())
+        {
+            self.emitted_text_bytes = self.emitted_text_bytes.saturating_add(text.len());
+            if self.emitted_text_bytes > ASSISTANT_RESPONSE_TEXT_MAX_BYTES {
+                return Err(AssistantSseError::LimitExceeded);
+            }
+            emit(text);
+        }
+        Ok(false)
+    }
 }
 
 fn redact_assistant_text(input: &str) -> String {
@@ -7279,6 +7343,84 @@ mod assistant_security_tests {
         assert!(payload.contains("[REDACTED_PRIVATE_KEY]"));
         assert!(payload.contains("[REDACTED_TOKEN]"));
         assert!(payload.contains("password=[REDACTED]"));
+    }
+
+    #[test]
+    fn sse_stream_accepts_large_raw_payload_above_previous_1mb_limit() {
+        let mut sse = super::AssistantSseStreamState::default();
+        let mut collected = String::new();
+        let padding = "r".repeat(600);
+        let frame = format!(
+            "data: {{\"id\":\"chatcmpl-test\",\"choices\":[{{\"delta\":{{\"reasoning_content\":\"{padding}\",\"content\":\"x\"}}}}]}}\n\n"
+        );
+        assert!(frame.len() > 650);
+        let frames = 2_500;
+        assert!(frame.len() * frames > 1_500_000);
+        for _ in 0..frames {
+            let done = sse
+                .push_chunk(frame.as_bytes(), &mut |text| collected.push_str(text))
+                .expect("stream above 1 MB raw SSE should succeed");
+            assert!(!done);
+        }
+        let done = sse
+            .push_chunk(b"data: [DONE]\n\n", &mut |text| collected.push_str(text))
+            .expect("DONE marker");
+        assert!(done);
+        sse.finish(&mut |text| collected.push_str(text))
+            .expect("finish stream");
+        assert_eq!(collected.len(), frames);
+    }
+
+    #[test]
+    fn sse_stream_enforces_raw_line_and_text_safety_limits() {
+        // 1. Raw SSE total byte limit (16 MiB)
+        let mut raw_sse = super::AssistantSseStreamState::default();
+        let comment_chunk = format!(":{}\n", "a".repeat(64 * 1024 - 2));
+        let mut hit_raw_limit = false;
+        for _ in 0..300 {
+            match raw_sse.push_chunk(comment_chunk.as_bytes(), &mut |_| {}) {
+                Ok(_) => {}
+                Err(super::AssistantSseError::LimitExceeded) => {
+                    hit_raw_limit = true;
+                    break;
+                }
+                Err(other) => panic!("unexpected raw stream error: {other:?}"),
+            }
+        }
+        assert!(hit_raw_limit, "expected raw byte limit to trigger");
+
+        // 2. Single-line buffer limit (1 MiB)
+        let mut line_sse = super::AssistantSseStreamState::default();
+        let oversized_line = vec![b'x'; super::ASSISTANT_RESPONSE_LINE_MAX_BYTES + 1];
+        assert_eq!(
+            line_sse.push_chunk(&oversized_line, &mut |_| {}),
+            Err(super::AssistantSseError::LimitExceeded)
+        );
+
+        // 3. Emitted visible text limit (1 MiB)
+        let mut text_sse = super::AssistantSseStreamState::default();
+        let text_payload = "t".repeat(64 * 1024);
+        let text_frame =
+            format!("data: {{\"choices\":[{{\"delta\":{{\"content\":\"{text_payload}\"}}}}]}}\n\n");
+        let mut hit_text_limit = false;
+        for _ in 0..20 {
+            match text_sse.push_chunk(text_frame.as_bytes(), &mut |_| {}) {
+                Ok(_) => {}
+                Err(super::AssistantSseError::LimitExceeded) => {
+                    hit_text_limit = true;
+                    break;
+                }
+                Err(other) => panic!("unexpected text stream error: {other:?}"),
+            }
+        }
+        assert!(hit_text_limit, "expected emitted text limit to trigger");
+
+        // 4. Malformed JSON error preservation
+        let mut bad_sse = super::AssistantSseStreamState::default();
+        assert_eq!(
+            bad_sse.push_chunk(b"data: {not-json}\n\n", &mut |_| {}),
+            Err(super::AssistantSseError::Malformed)
+        );
     }
 }
 
