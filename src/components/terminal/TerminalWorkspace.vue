@@ -5,13 +5,14 @@ import CommandInputBar from '@/components/terminal/CommandInputBar.vue';
 import TerminalPane from '@/components/terminal/TerminalPane.vue';
 import { isTauriRuntime } from '@/api/common';
 import { isLocalSession } from '@/domain/sessionCapabilities';
+import { connectionStateForSession } from '@/domain/connectionStatus';
 import { useConnectionsStore } from '@/stores/connections';
 import { useSessionsStore } from '@/stores/sessions';
 import { useSettingsStore } from '@/stores/settings';
 import { useTerminalLogsStore } from '@/stores/terminalLogs';
 import { useUiStore } from '@/stores/ui';
 import { t } from '@/i18n';
-import type { SessionSummary } from '@/types/contracts';
+import type { ConnectionState, SessionSummary } from '@/types/contracts';
 
 const connections = useConnectionsStore();
 const sessions = useSessionsStore();
@@ -24,6 +25,13 @@ const paneRefs = new Map<string, { focusTerminal: () => void }>();
 const focusedPaneIndex = ref(0);
 const searchOpenSessionIds = ref<string[]>([]);
 const searchFocusToken = ref(0);
+const stateLabelKeys: Record<ConnectionState, Parameters<typeof t>[0]> = {
+  idle: 'terminal.stateIdle',
+  connecting: 'terminal.stateConnecting',
+  connected: 'terminal.stateConnected',
+  degraded: 'terminal.stateDisconnected',
+  failed: 'terminal.stateFailed',
+};
 const visiblePanes = computed<(string | null)[]>(() => (
   paneSessionIds.value.length > 0 ? paneSessionIds.value : [null]
 ));
@@ -69,6 +77,14 @@ function sessionName(sessionOrProfileId: SessionSummary | string): string {
     return sessions.localMetadataForSession(sessionOrProfileId.id)?.shellLabel ?? t('localTerminal.defaultTitle');
   }
   return sessions.profileForId(sessionOrProfileId.profileId)?.name ?? t('terminal.noSession');
+}
+
+function sessionState(session: SessionSummary): ConnectionState {
+  return connectionStateForSession(session.state);
+}
+
+function sessionStateLabel(session: SessionSummary): string {
+  return t(stateLabelKeys[sessionState(session)]);
 }
 
 function formatLogBytes(bytes: number): string {
@@ -368,7 +384,13 @@ defineExpose({ focusActiveTerminal, openSearch, selectRelativeSession, startNewS
             :aria-selected="session.id === sessions.activeSessionId"
             @click="selectSessionTab(session.id)"
           >
-            <span class="state-dot" :class="session.state" />
+            <span
+              class="state-dot"
+              :class="sessionState(session)"
+              role="img"
+              :aria-label="sessionStateLabel(session)"
+              :title="sessionStateLabel(session)"
+            />
             <span class="terminal-tab-name" :title="sessionName(session)">{{ sessionName(session) }}</span>
             <span v-if="isLocalSession(session)" class="terminal-tab-kind">{{ t('localTerminal.badge') }}</span>
             <FileText

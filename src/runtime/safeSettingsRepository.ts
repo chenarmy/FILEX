@@ -49,6 +49,7 @@ export const defaultSafeSettings: SafeSettings = {
   autoOpenDownloadFolder: true,
   mcpEnabled: false,
   mcpPort: 19_375,
+  mcpAccessMode: 'read_only',
   terminalLogging: false,
   compactComposerOpen: false,
   backupSchedule: 'daily',
@@ -138,6 +139,7 @@ export function normalizeSafeSettings(input: Partial<SafeSettings>): SafeSetting
     autoOpenDownloadFolder: input.autoOpenDownloadFolder !== false,
     mcpEnabled: input.mcpEnabled === true,
     mcpPort: clampNumber(input.mcpPort, 1024, 65_535, defaultSafeSettings.mcpPort),
+    mcpAccessMode: input.mcpAccessMode === 'full_access' ? 'full_access' : 'read_only',
     terminalLogging: input.terminalLogging === true,
     compactComposerOpen: input.compactComposerOpen === true,
     backupSchedule: ['off', 'daily', 'weekly'].includes(input.backupSchedule ?? '')

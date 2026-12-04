@@ -21,7 +21,7 @@ onMounted(() => {
   <div class="dialog-layer confirm-layer" @mousedown.self="ui.resolveConfirmation(false)" @keydown.esc.stop="ui.resolveConfirmation(false)">
     <section class="dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
       <header class="dialog-header">
-        <div><AlertTriangle :size="15" class="confirm-warning-icon" /><strong id="confirm-title">{{ ui.confirmation?.title }}</strong></div>
+        <div><AlertTriangle :size="15" class="confirm-warning-icon" :class="{ danger: ui.confirmation?.danger }" /><strong id="confirm-title">{{ ui.confirmation?.title }}</strong></div>
         <button type="button" class="icon-button" :aria-label="t('settings.cancel')" @click="ui.resolveConfirmation(false)"><X :size="14" /></button>
       </header>
       <div class="dialog-content"><p id="confirm-message">{{ ui.confirmation?.message }}</p></div>
@@ -36,6 +36,10 @@ onMounted(() => {
 <style scoped>
 .confirm-warning-icon {
   color: hsl(var(--warning));
+}
+
+.confirm-warning-icon.danger {
+  color: hsl(var(--destructive));
 }
 
 #confirm-message {

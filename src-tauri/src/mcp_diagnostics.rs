@@ -6,7 +6,8 @@ use std::{
 };
 
 use filex_contracts::{
-    AppError, McpServerStatus, OperationResult, ProcessSortBy, RemoteState, SessionSummary,
+    AppError, McpAccessMode, McpServerStatus, OperationResult, ProcessSortBy, RemoteState,
+    SessionSummary,
 };
 use filex_local_terminal::LocalTerminalRuntime;
 use regex::Regex;
@@ -187,6 +188,7 @@ struct McpRunningServer {
 struct McpStateInner {
     enabled: bool,
     port: u16,
+    access_mode: McpAccessMode,
     auth_token: String,
     error: Option<String>,
     server: Option<McpRunningServer>,
@@ -204,6 +206,7 @@ impl McpDiagnosticsRuntime {
             inner: AsyncMutex::new(McpStateInner {
                 enabled: false,
                 port: DEFAULT_MCP_PORT,
+                access_mode: McpAccessMode::ReadOnly,
                 auth_token: generate_auth_token(),
                 error: None,
                 server: None,
@@ -211,10 +214,18 @@ impl McpDiagnosticsRuntime {
         }
     }
 
-    pub async fn sync_config(&self, app: AppHandle, enabled: bool, port: u16) -> McpServerStatus {
+    pub async fn sync_config(
+        &self,
+        app: AppHandle,
+        enabled: bool,
+        port: u16,
+        access_mode: McpAccessMode,
+    ) -> McpServerStatus {
         let mut inner = self.inner.lock().await;
-        let already_matching =
-            inner.enabled == enabled && inner.port == port && (!enabled || inner.server.is_some());
+        let already_matching = inner.enabled == enabled
+            && inner.port == port
+            && inner.access_mode == access_mode
+            && (!enabled || inner.server.is_some());
         if already_matching {
             return build_status(&inner);
         }
@@ -226,6 +237,7 @@ impl McpDiagnosticsRuntime {
         remove_discovery_file(&self.data_directory);
         inner.enabled = enabled;
         inner.port = port;
+        inner.access_mode = access_mode;
         inner.error = None;
 
         if !enabled {
@@ -248,7 +260,7 @@ impl McpDiagnosticsRuntime {
                 );
                 let task_cancel = cancellation.clone();
                 let handle = tauri::async_runtime::spawn(async move {
-                    serve_mcp_loopback(listener, app, token, task_cancel).await;
+                    serve_mcp_loopback(listener, app, token, access_mode, task_cancel).await;
                 });
                 inner.server = Some(McpRunningServer {
                     port,
@@ -264,16 +276,16 @@ impl McpDiagnosticsRuntime {
     }
 
     pub async fn regenerate_token(&self, app: AppHandle) -> McpServerStatus {
-        let (enabled, port) = {
+        let (enabled, port, access_mode) = {
             let mut inner = self.inner.lock().await;
             inner.auth_token = generate_auth_token();
             if let Some(running) = inner.server.take() {
                 running.cancellation.cancel();
                 running.handle.abort();
             }
-            (inner.enabled, inner.port)
+            (inner.enabled, inner.port, inner.access_mode)
         };
-        self.sync_config(app, enabled, port).await
+        self.sync_config(app, enabled, port, access_mode).await
     }
 
     pub async fn status(&self) -> McpServerStatus {
@@ -310,6 +322,7 @@ fn build_status(inner: &McpStateInner) -> McpServerStatus {
     McpServerStatus {
         enabled: inner.enabled,
         running: inner.server.is_some(),
+        access_mode: inner.access_mode,
         bind_address,
         endpoint_url,
         auth_token: inner.enabled.then(|| inner.auth_token.clone()),
@@ -362,6 +375,7 @@ async fn serve_mcp_loopback(
     listener: TcpListener,
     app: AppHandle,
     auth_token: String,
+    access_mode: McpAccessMode,
     cancellation: CancellationToken,
 ) {
     let token = Arc::new(auth_token);
@@ -375,7 +389,8 @@ async fn serve_mcp_loopback(
                 let conn_app = app.clone();
                 let conn_token = token.clone();
                 tauri::async_runtime::spawn(async move {
-                    let _ = handle_http_connection(stream, &conn_app, &conn_token).await;
+                    let _ =
+                        handle_http_connection(stream, &conn_app, &conn_token, access_mode).await;
                 });
             }
         }
@@ -471,6 +486,7 @@ async fn handle_http_connection(
     mut stream: TcpStream,
     app: &AppHandle,
     expected_token: &str,
+    access_mode: McpAccessMode,
 ) -> std::io::Result<()> {
     let request = match read_http_request(&mut stream).await {
         Ok(req) => req,
@@ -519,7 +535,7 @@ async fn handle_http_connection(
         }
     };
 
-    match dispatch_jsonrpc_with_app(app, rpc_request).await {
+    match dispatch_jsonrpc_with_app(app, rpc_request, access_mode).await {
         Some(response) => {
             let body = serde_json::to_vec(&response).unwrap_or_default();
             write_http_response(&mut stream, 200, "OK", Some(&body)).await
@@ -528,8 +544,8 @@ async fn handle_http_connection(
     }
 }
 
-pub fn mcp_tools_schema() -> Value {
-    json!({
+pub fn mcp_tools_schema(access_mode: McpAccessMode) -> Value {
+    let mut schema = json!({
         "tools": [
             {
                 "name": "list_terminal_sessions",
@@ -629,10 +645,33 @@ pub fn mcp_tools_schema() -> Value {
                 }
             }
         ]
-    })
+    });
+    if access_mode == McpAccessMode::FullAccess
+        && let Some(tools) = schema.get_mut("tools").and_then(Value::as_array_mut)
+    {
+        tools.push(json!({
+            "name": "run_command",
+            "description": "FULL ACCESS: execute a bounded non-interactive shell command on a connected SSH session with the session user's privileges. Commands may modify or delete remote state. FILEX does not prompt per command in this mode; the external MCP client and its bearer token are trusted by the user.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sessionId": { "type": "string", "description": "Target connected SSH session ID." },
+                    "command": { "type": "string", "description": "Non-interactive command to run. Output is capped at 32 KiB and execution at 15 seconds." }
+                },
+                "required": ["sessionId", "command"],
+                "additionalProperties": false
+            }
+        }));
+    }
+    schema
 }
 
-pub fn handle_protocol_method(method: &str, id: Value, params: &Value) -> Option<Value> {
+pub fn handle_protocol_method(
+    method: &str,
+    id: Value,
+    params: &Value,
+    access_mode: McpAccessMode,
+) -> Option<Value> {
     match method {
         "initialize" => {
             let client_version = params
@@ -659,12 +698,16 @@ pub fn handle_protocol_method(method: &str, id: Value, params: &Value) -> Option
         }
         "notifications/initialized" => None,
         "ping" => Some(jsonrpc_ok(id, json!({}))),
-        "tools/list" => Some(jsonrpc_ok(id, mcp_tools_schema())),
+        "tools/list" => Some(jsonrpc_ok(id, mcp_tools_schema(access_mode))),
         _ => None,
     }
 }
 
-async fn dispatch_jsonrpc_with_app(app: &AppHandle, request: Value) -> Option<Value> {
+async fn dispatch_jsonrpc_with_app(
+    app: &AppHandle,
+    request: Value,
+    access_mode: McpAccessMode,
+) -> Option<Value> {
     let method = request.get("method").and_then(Value::as_str).unwrap_or("");
     let id = request.get("id").cloned().unwrap_or(Value::Null);
     let is_notification = request.get("id").is_none() || method.starts_with("notifications/");
@@ -674,7 +717,7 @@ async fn dispatch_jsonrpc_with_app(app: &AppHandle, request: Value) -> Option<Va
         return None;
     }
 
-    if let Some(response) = handle_protocol_method(method, id.clone(), &params) {
+    if let Some(response) = handle_protocol_method(method, id.clone(), &params, access_mode) {
         return Some(response);
     }
 
@@ -692,7 +735,7 @@ async fn dispatch_jsonrpc_with_app(app: &AppHandle, request: Value) -> Option<Va
         .cloned()
         .unwrap_or_else(|| json!({}));
 
-    let result = call_mcp_tool(app, tool_name, &args).await;
+    let result = call_mcp_tool(app, tool_name, &args, access_mode).await;
     Some(jsonrpc_ok(id, result))
 }
 
@@ -729,7 +772,12 @@ fn collect_all_sessions(app: &AppHandle) -> Result<Vec<SessionSummary>, String> 
     Ok(all)
 }
 
-async fn call_mcp_tool(app: &AppHandle, tool_name: &str, args: &Value) -> Value {
+async fn call_mcp_tool(
+    app: &AppHandle,
+    tool_name: &str,
+    args: &Value,
+    access_mode: McpAccessMode,
+) -> Value {
     match tool_name {
         "list_terminal_sessions" => match collect_all_sessions(app) {
             Ok(sessions) => tool_json_ok(&json!({ "sessions": sessions })),
@@ -846,6 +894,52 @@ async fn call_mcp_tool(app: &AppHandle, tool_name: &str, args: &Value) -> Value 
                 Err(err) => tool_error(format!("Command execution failed: {}", err.code)),
             }
         }
+        "run_command" => {
+            if access_mode != McpAccessMode::FullAccess {
+                return tool_error(
+                    "Rejected by FILEX MCP security policy: full execution is disabled. Select Executable (full access) in FILEX Settings first.",
+                );
+            }
+            let Some(session_id) = args.get("sessionId").and_then(Value::as_str) else {
+                return tool_error("Missing required parameter: sessionId");
+            };
+            let Some(command) = args.get("command").and_then(Value::as_str) else {
+                return tool_error("Missing required parameter: command");
+            };
+            let risk = match validate_mcp_full_access_command(command) {
+                Ok(risk) => risk,
+                Err(reason) => return tool_error(reason),
+            };
+            let sessions = app.state::<SessionRuntime>();
+            let summary = match sessions.summary(session_id) {
+                Ok(summary) => summary,
+                Err(err) => return tool_error(format!("Session unavailable: {}", err.code)),
+            };
+            match sessions
+                .execute_assistant_command(
+                    session_id,
+                    summary.generation,
+                    command,
+                    ASSISTANT_EXEC_MAX_OUTPUT_BYTES,
+                    Duration::from_secs(ASSISTANT_EXEC_TIMEOUT_SECONDS),
+                )
+                .await
+            {
+                Ok((exit_code, stdout, stderr, truncated, duration_ms)) => {
+                    let result = AssistantCommandExecutionResult {
+                        command: command.to_owned(),
+                        risk,
+                        exit_code,
+                        stdout: redact_terminal_secrets(&stdout),
+                        stderr: redact_terminal_secrets(&stderr),
+                        truncated,
+                        duration_ms,
+                    };
+                    tool_json_ok(&result)
+                }
+                Err(err) => tool_error(format!("Command execution failed: {}", err.code)),
+            }
+        }
         "list_remote_files" => {
             let Some(session_id) = args.get("sessionId").and_then(Value::as_str) else {
                 return tool_error("Missing required parameter: sessionId");
@@ -897,6 +991,14 @@ pub fn validate_mcp_diagnostic_command(command: &str) -> Result<(), String> {
             "Rejected by FILEX MCP security policy: command is blocked or destructive.".to_owned(),
         ),
     }
+}
+
+pub fn validate_mcp_full_access_command(command: &str) -> Result<AssistantCommandRisk, String> {
+    let risk = classify_assistant_command(command);
+    if risk == AssistantCommandRisk::Blocked {
+        return Err("Rejected by FILEX MCP security policy: command is empty, oversized, or contains blocked control characters.".to_owned());
+    }
+    Ok(risk)
 }
 
 pub fn validate_mcp_read_path(path: &str) -> Result<(), String> {
@@ -1057,14 +1159,17 @@ async fn run_mcp_stdio_bridge_async(args: &[String]) -> i32 {
         if method == "notifications/initialized" || parsed.get("id").is_none() {
             continue;
         }
-        if let Some(local_response) = handle_protocol_method(
-            method,
-            id.clone(),
-            parsed.get("params").unwrap_or(&json!({})),
-        ) {
-            let _ = writeln!(stdout, "{local_response}");
-            let _ = stdout.flush();
-            continue;
+        if method != "tools/list" {
+            if let Some(local_response) = handle_protocol_method(
+                method,
+                id.clone(),
+                parsed.get("params").unwrap_or(&json!({})),
+                McpAccessMode::ReadOnly,
+            ) {
+                let _ = writeln!(stdout, "{local_response}");
+                let _ = stdout.flush();
+                continue;
+            }
         }
 
         let Some((url, token)) = resolve_bridge_target(args) else {
@@ -1174,6 +1279,7 @@ mod tests {
             "initialize",
             json!(1),
             &json!({ "protocolVersion": "2025-03-26" }),
+            McpAccessMode::ReadOnly,
         )
         .expect("initialize response");
         assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
@@ -1182,8 +1288,9 @@ mod tests {
             "filex-terminal-diagnostics"
         );
 
-        let tools = handle_protocol_method("tools/list", json!(2), &json!({}))
-            .expect("tools/list response");
+        let tools =
+            handle_protocol_method("tools/list", json!(2), &json!({}), McpAccessMode::ReadOnly)
+                .expect("tools/list response");
         let list = tools["result"]["tools"].as_array().expect("tools array");
         assert_eq!(list.len(), 8);
         assert!(
@@ -1194,6 +1301,35 @@ mod tests {
             list.iter()
                 .any(|item| item["name"] == "run_diagnostic_command")
         );
+        assert!(!list.iter().any(|item| item["name"] == "run_command"));
+    }
+
+    #[test]
+    fn full_access_schema_adds_run_command() {
+        let tools = handle_protocol_method(
+            "tools/list",
+            json!(3),
+            &json!({}),
+            McpAccessMode::FullAccess,
+        )
+        .expect("tools/list response");
+        let list = tools["result"]["tools"].as_array().expect("tools array");
+        assert_eq!(list.len(), 9);
+        assert!(list.iter().any(|item| item["name"] == "run_command"));
+    }
+
+    #[test]
+    fn full_access_command_validation_only_rejects_blocked_input() {
+        assert_eq!(
+            validate_mcp_full_access_command("systemctl restart nginx").expect("mutation"),
+            AssistantCommandRisk::Destructive
+        );
+        assert_eq!(
+            validate_mcp_full_access_command("echo test > /tmp/file").expect("write"),
+            AssistantCommandRisk::RequiresConfirmation
+        );
+        assert!(validate_mcp_full_access_command("   ").is_err());
+        assert!(validate_mcp_full_access_command("ps aux\0rm -rf /").is_err());
     }
 
     #[test]

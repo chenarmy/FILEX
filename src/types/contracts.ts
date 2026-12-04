@@ -34,6 +34,7 @@ export type CredentialStoreStatus = 'available' | 'locked' | 'unavailable' | 'un
 export type AuthenticationMethod = 'password' | 'private_key' | 'agent';
 export type TextEditorPreference = 'internal' | 'external';
 export type FileBrowserPosition = 'bottom' | 'right';
+export type McpAccessMode = 'read_only' | 'full_access';
 
 export interface AppError {
   code: string;
@@ -869,6 +870,7 @@ export interface SafeSettings {
   autoOpenDownloadFolder: boolean;
   mcpEnabled: boolean;
   mcpPort: number;
+  mcpAccessMode: McpAccessMode;
   terminalLogging: boolean;
   compactComposerOpen: boolean;
   backupSchedule: 'off' | 'daily' | 'weekly';
@@ -879,6 +881,7 @@ export interface SafeSettings {
 export interface McpServerStatus {
   enabled: boolean;
   running: boolean;
+  accessMode: McpAccessMode;
   bindAddress: string;
   endpointUrl: string;
   authToken: string | null;

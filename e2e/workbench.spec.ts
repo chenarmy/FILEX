@@ -6,6 +6,30 @@ interface BrowserDiagnostics {
   consoleErrors: string[];
 }
 
+interface TestSessionsStore {
+  summaries?: Array<Record<string, unknown> & { state: string }>;
+  activeSessionId?: string | null;
+}
+
+interface TestConnectionsStore {
+  profiles?: Array<{ id: string }>;
+}
+
+interface TestVueAppRoot extends HTMLElement {
+  __vue_app__?: {
+    config: {
+      globalProperties: {
+        $pinia?: {
+          _s: {
+            get(key: 'sessions'): TestSessionsStore | undefined;
+            get(key: 'connections'): TestConnectionsStore | undefined;
+          };
+        };
+      };
+    };
+  };
+}
+
 const diagnosticsByPage = new WeakMap<Page, BrowserDiagnostics>();
 
 test.beforeEach(async ({ page }) => {
@@ -74,6 +98,52 @@ test('double-click and Enter start the selected connection', async ({ page }) =>
   await connectionRow.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText('桌面应用');
+});
+
+test('keeps connection-tree and session-tab status aligned', async ({ page }) => {
+  await page.getByRole('button', { name: '添加连接' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('名称').fill('status-parity');
+  await dialog.getByLabel('主机', { exact: true }).fill('192.0.2.62');
+  await dialog.getByLabel('用户名').fill('operator');
+  await dialog.getByRole('button', { name: '保存资料' }).click();
+
+  await page.evaluate(() => {
+    const root = document.querySelector<TestVueAppRoot>('#app');
+    const pinia = root?.__vue_app__?.config.globalProperties.$pinia;
+    const connections = pinia?._s.get('connections');
+    const sessions = pinia?._s.get('sessions');
+    const profile = connections?.profiles?.[0];
+    if (!connections || !sessions || !profile) throw new Error('Status parity stores unavailable');
+    sessions.summaries = [{
+      id: 'status-parity-session',
+      generation: 1,
+      profileId: profile.id,
+      sessionKind: 'ssh',
+      capabilities: ['remote_shell'],
+      state: 'connected',
+      host: '192.0.2.62',
+      port: 22,
+      username: 'operator',
+      lastError: null,
+    }];
+    sessions.activeSessionId = 'status-parity-session';
+  });
+
+  const row = page.locator('.connection-row', { hasText: 'status-parity' });
+  const tab = page.locator('.terminal-tab', { hasText: 'status-parity' });
+  await expect(row.locator('.state-dot')).toHaveClass(/connected/);
+  await expect(tab.locator('.state-dot')).toHaveClass(/connected/);
+
+  await page.evaluate(() => {
+    const root = document.querySelector<TestVueAppRoot>('#app');
+    const sessions = root?.__vue_app__?.config.globalProperties.$pinia?._s.get('sessions');
+    if (!sessions?.summaries?.[0]) throw new Error('Status parity session unavailable');
+    sessions.summaries[0].state = 'disconnected';
+  });
+  await expect(row.locator('.state-dot')).toHaveClass(/degraded/);
+  await expect(tab.locator('.state-dot')).toHaveClass(/degraded/);
+  await page.screenshot({ path: 'test-results/connection-status-parity.png' });
 });
 
 test('supports keyboard shortcuts and accessible pane resizing', async ({ page }) => {
@@ -242,6 +312,48 @@ test('previews and saves a terminal palette only after confirmation', async ({ p
   await expect(
     dialog.getByRole('listbox', { name: '终端配色方案' }).getByRole('option', { name: /^Nord/ }),
   ).toHaveAttribute('aria-selected', 'true');
+});
+
+test('keeps MCP read-only until full access is explicitly confirmed', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'MCP 终端诊断', exact: true }).click();
+
+  const readOnly = dialog.getByRole('radio', { name: /只读/ });
+  const fullAccess = dialog.getByRole('radio', { name: /可执行/ });
+  await expect(readOnly).toHaveAttribute('aria-checked', 'true');
+  await expect(fullAccess).toHaveAttribute('aria-checked', 'false');
+
+  await fullAccess.click();
+  const warning = page.getByRole('alertdialog');
+  await expect(warning).toContainText('不会逐条弹出 FILEX 确认');
+  await expect(warning).toContainText('修改或删除远端文件');
+  await expect(fullAccess).toHaveAttribute('aria-checked', 'false');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: 'test-results/mcp-full-access-confirm-1440.png' });
+
+  await warning.getByRole('button', { name: '启用完全访问' }).click();
+  await expect(fullAccess).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.locator('.mcp-full-access-warning')).toContainText('完成任务后请立即切回只读权限');
+
+  const enableServer = dialog.getByRole('checkbox');
+  await enableServer.check();
+  await expect(fullAccess).toHaveAttribute('aria-checked', 'true');
+  await enableServer.uncheck();
+  await expect(readOnly).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.locator('.mcp-full-access-warning')).toHaveCount(0);
+
+  await fullAccess.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '启用完全访问' }).click();
+  await page.screenshot({ path: 'test-results/mcp-full-access-warning-light-1440.png' });
+  await page.evaluate(() => {
+    document.documentElement.classList.remove('light');
+    document.documentElement.classList.add('dark');
+  });
+  await page.screenshot({ path: 'test-results/mcp-full-access-warning-dark-1440.png' });
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.screenshot({ path: 'test-results/mcp-full-access-warning-dark-960x640.png' });
 });
 
 test('keeps the terminal palette preview usable at minimum size in light theme', async ({ page }) => {

@@ -200,6 +200,8 @@ pub struct SafeSettings {
     pub mcp_enabled: bool,
     #[serde(default = "default_mcp_port")]
     pub mcp_port: u16,
+    #[serde(default)]
+    pub mcp_access_mode: McpAccessMode,
     pub terminal_logging: bool,
     #[serde(default)]
     pub compact_composer_open: bool,
@@ -219,6 +221,14 @@ fn default_auto_open_download_folder() -> bool {
 
 fn default_mcp_port() -> u16 {
     19_375
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum McpAccessMode {
+    #[default]
+    ReadOnly,
+    FullAccess,
 }
 
 fn default_monitor_interval_seconds() -> u16 {
@@ -350,6 +360,7 @@ pub struct RuntimePaths {
 pub struct McpServerStatus {
     pub enabled: bool,
     pub running: bool,
+    pub access_mode: McpAccessMode,
     pub bind_address: String,
     pub endpoint_url: String,
     pub auth_token: Option<String>,

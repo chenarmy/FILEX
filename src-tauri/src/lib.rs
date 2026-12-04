@@ -2899,7 +2899,12 @@ async fn save_safe_settings(
     match settings.save(input) {
         Ok(saved) => {
             let _ = mcp
-                .sync_config(app, saved.mcp_enabled, saved.mcp_port)
+                .sync_config(
+                    app,
+                    saved.mcp_enabled,
+                    saved.mcp_port,
+                    saved.mcp_access_mode,
+                )
                 .await;
             Ok(OperationResult::success(saved))
         }
@@ -6557,10 +6562,11 @@ pub fn run() {
             if initial_settings.mcp_enabled {
                 let mcp_app = app.handle().clone();
                 let mcp_port = initial_settings.mcp_port;
+                let mcp_access_mode = initial_settings.mcp_access_mode;
                 tauri::async_runtime::spawn(async move {
                     let _ = mcp_app
                         .state::<McpDiagnosticsRuntime>()
-                        .sync_config(mcp_app.clone(), true, mcp_port)
+                        .sync_config(mcp_app.clone(), true, mcp_port, mcp_access_mode)
                         .await;
                 });
             }

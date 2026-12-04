@@ -5,6 +5,7 @@ import type { McpServerStatus, OperationResult } from '@/types/contracts';
 const browserFallbackStatus: McpServerStatus = {
   enabled: false,
   running: false,
+  accessMode: 'read_only',
   bindAddress: '127.0.0.1:19375',
   endpointUrl: 'http://127.0.0.1:19375/mcp',
   authToken: null,

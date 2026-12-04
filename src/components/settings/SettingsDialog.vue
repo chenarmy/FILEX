@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import {
+  AlertTriangle,
   Bot,
   Copy,
   Cpu,
@@ -142,6 +143,26 @@ async function refreshMcpStatus(): Promise<void> {
   if (result.ok) mcpStatus.value = result.data;
 }
 
+async function chooseMcpAccessMode(mode: SafeSettings['mcpAccessMode']): Promise<void> {
+  if (draft.mcpAccessMode === mode || saving.value) return;
+  if (mode === 'full_access') {
+    const accepted = await ui.confirm({
+      title: t('settings.mcpFullAccessConfirmTitle'),
+      message: t('settings.mcpFullAccessConfirmMessage'),
+      confirmLabel: t('settings.mcpFullAccessConfirmAction'),
+      danger: true,
+    });
+    if (!accepted) return;
+  }
+  draft.mcpAccessMode = mode;
+}
+
+function handleMcpEnabledChange(event: Event): void {
+  if (!(event.target as HTMLInputElement).checked) {
+    draft.mcpAccessMode = 'read_only';
+  }
+}
+
 async function rotateMcpToken(): Promise<void> {
   if (mcpBusy.value) return;
   mcpBusy.value = true;
@@ -216,6 +237,7 @@ const updateProgressLabel = computed(() => {
     : t('settings.updateDownloadProgress', { percent });
 });
 const updateInstallActive = computed(() => updates.installActive);
+const mcpFullAccess = computed(() => draft.mcpAccessMode === 'full_access');
 
 const trustImportChangedCount = computed(() => knownHostsPreview.value?.candidates
   .filter((candidate) => isTrustImportChanged(candidate)).length ?? 0);
@@ -362,6 +384,7 @@ function reset(): void {
       Object.assign(draft, {
         mcpEnabled: defaults.mcpEnabled,
         mcpPort: defaults.mcpPort,
+        mcpAccessMode: defaults.mcpAccessMode,
       });
       break;
     case 'security':
@@ -740,7 +763,37 @@ onMounted(async () => {
             <p>{{ t('settings.mcpHelp') }}</p>
             <div class="setting-row">
               <div><strong>{{ t('settings.mcpEnabled') }}</strong><small>{{ t('settings.mcpEnabledHelp') }}</small></div>
-              <label class="switch"><input v-model="draft.mcpEnabled" type="checkbox"><span /></label>
+              <label class="switch"><input v-model="draft.mcpEnabled" type="checkbox" @change="handleMcpEnabledChange"><span /></label>
+            </div>
+            <div class="setting-row mcp-access-row" :class="{ 'mcp-full-access-row': mcpFullAccess }">
+              <div>
+                <strong>{{ t('settings.mcpAccessMode') }}</strong>
+                <small>{{ t('settings.mcpAccessModeHelp') }}</small>
+              </div>
+              <div class="mcp-access-options" role="radiogroup" :aria-label="t('settings.mcpAccessMode')">
+                <button
+                  type="button"
+                  role="radio"
+                  class="mcp-access-option read-only"
+                  :class="{ selected: draft.mcpAccessMode === 'read_only' }"
+                  :aria-checked="draft.mcpAccessMode === 'read_only'"
+                  @click="chooseMcpAccessMode('read_only')"
+                >
+                  <ShieldCheck :size="13" />
+                  <span><strong>{{ t('settings.mcpAccessReadOnly') }}</strong><small>{{ t('settings.mcpAccessReadOnlyHelp') }}</small></span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  class="mcp-access-option full-access"
+                  :class="{ selected: mcpFullAccess }"
+                  :aria-checked="mcpFullAccess"
+                  @click="chooseMcpAccessMode('full_access')"
+                >
+                  <AlertTriangle :size="13" />
+                  <span><strong>{{ t('settings.mcpAccessFull') }}</strong><small>{{ t('settings.mcpAccessFullHelp') }}</small></span>
+                </button>
+              </div>
             </div>
             <div class="setting-row">
               <div><strong>{{ t('settings.mcpPort') }}</strong><small>{{ t('settings.mcpPortHelp') }}</small></div>
@@ -752,9 +805,14 @@ onMounted(async () => {
                 <small class="mono">{{ mcpStatus.endpointUrl }}</small>
                 <small v-if="mcpStatus.error" role="alert">{{ mcpStatus.error }}</small>
               </div>
-              <span class="status-pill" :class="mcpStatus.running ? 'available' : 'pending'">
-                {{ t(mcpStatus.running ? 'settings.mcpStatusRunning' : 'settings.mcpStatusStopped') }}
-              </span>
+              <div class="mcp-status-pills">
+                <span class="status-pill" :class="mcpStatus.accessMode === 'full_access' ? 'danger' : 'available'">
+                  {{ t(mcpStatus.accessMode === 'full_access' ? 'settings.mcpAccessFullShort' : 'settings.mcpAccessReadOnlyShort') }}
+                </span>
+                <span class="status-pill" :class="mcpStatus.running ? 'available' : 'pending'">
+                  {{ t(mcpStatus.running ? 'settings.mcpStatusRunning' : 'settings.mcpStatusStopped') }}
+                </span>
+              </div>
             </div>
             <div v-if="mcpStatus" class="setting-row">
               <div>
@@ -775,7 +833,11 @@ onMounted(async () => {
                 <RefreshCw :size="13" :class="{ spin: mcpBusy }" />{{ t('settings.mcpRotateToken') }}
               </button>
             </div>
-            <p class="settings-license-note">{{ t('settings.mcpSecurityNotice') }}</p>
+            <p v-if="mcpFullAccess" class="mcp-full-access-warning" role="alert">
+              <AlertTriangle :size="14" aria-hidden="true" />
+              <span>{{ t('settings.mcpFullAccessWarning') }}</span>
+            </p>
+            <p v-else class="settings-license-note">{{ t('settings.mcpReadOnlySecurityNotice') }}</p>
           </section>
 
           <section v-else-if="activeSection === 'security'">

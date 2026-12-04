@@ -1,5 +1,27 @@
 # FILEX verification evidence
 
+## 2026-12-04 — unified connection status and opt-in MCP execution mode
+
+- Scope: unified the connection tree and session tabs on one live-session state projection (`src/domain/connectionStatus.ts`), stopped reading the persisted profile status as the navigation source, and added a regression Playwright fixture that verifies a connected/disconnected state changes in both surfaces together.
+- Scope: added explicit `read_only` / `full_access` MCP access modes. Read-only remains the default and reset target; full access requires the shared danger confirmation and a persistent rose/red warning. The backend exposes `run_command` only in full access, binds execution to the connected SSH session generation, caps commands at 2,000 bytes, output at 32 KiB and execution at 15 seconds, blocks empty/control-character input and applies best-effort output redaction. Disabling MCP resets the edited mode to read-only.
+- Artifacts inspected: `test-results/connection-status-parity.png`, `test-results/mcp-full-access-confirm-1440.png`, `test-results/mcp-full-access-warning-light-1440.png`, `test-results/mcp-full-access-warning-dark-1440.png`, and `test-results/mcp-full-access-warning-dark-960x640.png`.
+- Scope limits preserved honestly: the MCP policy/schema and settings persistence are unit-tested, but no live SSH command was executed through full-access MCP in this pass. Cross-platform runtime and external MCP-client interoperability remain pending.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| TypeScript | `pnpm typecheck` | Passed |
+| ESLint | `pnpm lint` | Passed (0 warnings) |
+| Frontend unit tests | `pnpm test` | Passed, 42 files and 183 tests |
+| Production bundle | `pnpm build` | Passed (existing Vite >500 kB chunk-size warning retained) |
+| Rust format | `cargo fmt --all -- --check` | Passed |
+| Rust workspace check | `cargo check --workspace` | Passed |
+| Settings tests | `cargo test -p filex-core safe_settings` | Passed, 4 tests |
+| MCP tests | `cargo test --target-dir C:\Users\Administrator\.cache\filex-codex-target -p filex-desktop mcp` | Passed, 7 tests (read-only schema, full-access schema, command policy, token comparison and output bounds) |
+| Rust workspace tests | `cargo test --workspace --target-dir C:\Users\Administrator\.cache\filex-codex-target` | Passed, 117 tests |
+| Rust Clippy | `cargo clippy --workspace --all-targets --target-dir C:\Users\Administrator\.cache\filex-codex-target -- -D warnings` | Passed (0 warnings) |
+| Targeted workbench E2E | `pnpm exec playwright test e2e/workbench.spec.ts -g "keeps (MCP|connection-tree)"` | Passed, 2 tests |
+| Diff hygiene | `git diff --check` | Passed |
+
 ## 2026-11-25 — File browser symlink navigation/download, sticky multi-selection, `du` directory usage, drag/context move & auto-rename copy, and v0.1.21 release
 
 - Scope: added `docs/adr/ADR-0034-symlink-navigation-download-selection-and-directory-usage.md` and updated `docs/PRODUCT_DESIGN.md` and `docs/ROADMAP.md` (`Phase 3`), implemented full-stack enhancements and regression tests, synchronized manifests and `Cargo.lock` to `0.1.21`, updated `CHANGELOG.md` (`## [0.1.21] - 2026-11-25`), and built the local Windows NSIS installer:

@@ -1,7 +1,10 @@
-# ADR-0033: Local MCP Server for Read-Only Terminal Diagnostics
+# ADR-0033: Local MCP Server for Terminal Diagnostics and Opt-In Execution
 
-Status: accepted  
+Status: accepted
+
 Date: 2026-11-24
+
+Amended: 2026-12-04
 
 ## Context
 
@@ -22,8 +25,14 @@ Operators frequently use external AI coding assistants and diagnostic tools (suc
   - `list_remote_files`
   - `read_remote_file` (rejecting sensitive targets via `references_sensitive_target`)
 - Surface enable/disable, port, status, token rotation, and one-click JSON config copy in Settings -> MCP Terminal Diagnostics.
+- Keep `read_only` as the default and safe access mode. Selecting `full_access` is always an explicit user action, never inherited from a legacy setting, and is presented as a destructive security choice rather than a normal preference.
+- Require a shared danger confirmation before `full_access` can be selected. The confirmation names the full-access consequences: any local process or MCP client with the bearer token can run arbitrary non-interactive commands in a connected SSH session under that session user's privileges, with no per-command FILEX prompt; those commands may alter or delete remote data, change services, expose readable data, or interrupt access.
+- In `full_access`, expose the standard diagnostic tools plus `run_command`. Continue to require an explicit connected SSH session ID and use its current session generation. Bound each command to 2,000 UTF-8 bytes, 32 KiB of combined output and a 15-second timeout; reject blocked control characters, redact output on a best-effort basis, and return the structured exit status.
+- Do not expose `run_command` in read-only mode. Switching back to read-only removes the tool immediately when the saved server configuration restarts.
+- Keep the server loopback-only and bearer-authenticated in both modes. Full-access consent does not relax token authentication, session-generation checks, bounded execution or output redaction.
 
 ## Consequences
 
 - External AI/developer tools can inspect live FILEX terminal output and host diagnostics without copying secrets into settings or exposing network ports beyond loopback.
-- Mutating or destructive commands cannot be triggered via MCP, preserving FILEX's explicit human-confirmation invariant for remote state changes.
+- The default read-only mode preserves FILEX's explicit human-confirmation invariant because mutating or destructive commands cannot be triggered.
+- Full access is a deliberately dangerous, persistent local authorization for trusted MCP clients. It is visible in Settings, requires explicit warning acknowledgement, and should be disabled or token-rotated when the external client is no longer trusted. It is not suitable for shared machines or untrusted prompts.

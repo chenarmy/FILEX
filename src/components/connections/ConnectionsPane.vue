@@ -5,8 +5,9 @@ import { t } from '@/i18n';
 import { DEFAULT_CONNECTION_GROUP, useConnectionsStore } from '@/stores/connections';
 import { useSessionsStore } from '@/stores/sessions';
 import { useUiStore } from '@/stores/ui';
-import type { ConnectionProfile } from '@/types/contracts';
+import type { ConnectionProfile, ConnectionState } from '@/types/contracts';
 import { filterProfiles } from '@/domain/connections';
+import { connectionStateForProfile } from '@/domain/connectionStatus';
 import ConnectionContextMenu, { type ConnectionContextAction, type ConnectionContextTarget } from '@/components/connections/ConnectionContextMenu.vue';
 import SnippetPane from '@/components/connections/SnippetPane.vue';
 import TunnelsPane from '@/components/connections/TunnelsPane.vue';
@@ -66,17 +67,7 @@ const quickConnectionProfiles = computed<ConnectionProfile[]>(() => {
         const session = [...sessions.summaries]
           .reverse()
           .find((candidate) => candidate.profileId === profile.id && candidate.state !== 'closed');
-        if (!session) return [];
-        return [{
-          ...profile,
-          state: session.state === 'connected'
-            ? 'connected' as const
-            : session.state === 'failed'
-              ? 'failed' as const
-              : session.state === 'disconnected'
-                ? 'degraded' as const
-                : 'connecting' as const,
-        }];
+        return session ? [profile] : [];
       }),
     connections.query,
   );
@@ -101,14 +92,20 @@ const emptyProfileMessage = computed(() => {
     : t('nav.favoritesEmpty');
 });
 
-function stateLabel(profile: ConnectionProfile): string {
-  switch (profile.state) {
-    case 'connected': return 'Connected';
-    case 'connecting': return 'Connecting';
-    case 'degraded': return 'Degraded';
-    case 'failed': return 'Failed';
-    default: return 'Idle';
-  }
+const stateLabelKeys: Record<ConnectionState, Parameters<typeof t>[0]> = {
+  idle: 'terminal.stateIdle',
+  connecting: 'terminal.stateConnecting',
+  connected: 'terminal.stateConnected',
+  degraded: 'terminal.stateDisconnected',
+  failed: 'terminal.stateFailed',
+};
+
+function profileState(profile: ConnectionProfile): ConnectionState {
+  return connectionStateForProfile(profile.id, sessions.summaries, sessions.activeSessionId);
+}
+
+function stateLabel(state: ConnectionState): string {
+  return t(stateLabelKeys[state]);
 }
 
 function recentDate(value: string | null): string {
@@ -424,7 +421,13 @@ defineExpose({ focusFilter });
               @dblclick.prevent="openProfile(profile)"
               @keydown.enter.prevent="openProfile(profile)"
             >
-              <span class="state-dot" :class="profile.state" :title="stateLabel(profile)" />
+              <span
+                class="state-dot"
+                :class="profileState(profile)"
+                role="img"
+                :aria-label="stateLabel(profileState(profile))"
+                :title="stateLabel(profileState(profile))"
+              />
               <span class="connection-copy">
                 <strong :title="profile.name">{{ profile.name }}</strong>
                 <small class="mono" :title="`${profile.username}@${profile.host}`">{{ profile.username }}@{{ profile.host }}</small>
@@ -463,7 +466,13 @@ defineExpose({ focusFilter });
                 @dblclick.prevent="openProfile(profile)"
                 @keydown.enter.prevent="openProfile(profile)"
               >
-                <span class="state-dot" :class="profile.state" :title="stateLabel(profile)" />
+                <span
+                  class="state-dot"
+                  :class="profileState(profile)"
+                  role="img"
+                  :aria-label="stateLabel(profileState(profile))"
+                  :title="stateLabel(profileState(profile))"
+                />
                 <span class="connection-copy">
                   <strong :title="profile.name">{{ profile.name }}</strong>
                   <small class="mono" :title="`${profile.username}@${profile.host}`">{{ profile.username }}@{{ profile.host }}</small>
@@ -488,7 +497,13 @@ defineExpose({ focusFilter });
     <div v-else-if="activeMode === 'recent'" class="recent-list">
       <p v-if="recentEntries.length === 0" class="pane-state">{{ t('nav.recentEmpty') }}</p>
       <button v-for="profile in recentEntries" :key="profile.id" type="button" class="recent-row" :disabled="sessions.busy" @click="openProfile(profile)">
-        <span class="state-dot" :class="profile.state" />
+        <span
+          class="state-dot"
+          :class="profileState(profile)"
+          role="img"
+          :aria-label="stateLabel(profileState(profile))"
+          :title="stateLabel(profileState(profile))"
+        />
         <span class="recent-copy"><strong :title="profile.name">{{ profile.name }}</strong><small class="mono" :title="`${profile.username}@${profile.host}`">{{ profile.username }}@{{ profile.host }}</small><small>{{ t('nav.recentUsed', { time: recentDate(profile.lastUsedAt) }) }}</small></span>
         <Server :size="11" class="row-muted" />
       </button>

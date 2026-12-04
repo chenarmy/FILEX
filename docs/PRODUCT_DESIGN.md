@@ -344,6 +344,7 @@ Alternative states: `paused`, `cancel_requested`, `cancelled`, `partial`, `inter
 - Sending context to an external model requires a provider-level consent setting and a per-request context preview for sensitive categories.
 - Assistant actions default to read-only explanation or drafts. Mutating actions require an explicit user gesture (optionally remembered only for the exact identical command within the active SSH session generation, never as a blanket "approve all" toggle); destructive actions always require target-rich confirmation and backend policy checks.
 - Assistant requests and tool results use bounded context, cancellation, timeouts and redacted audit events. Raw prompts are not retained unless the user enables local history.
+- The local MCP server defaults to read-only diagnostics. Its executable full-access mode is a separate, explicitly selected high-risk setting; enabling it requires a danger confirmation that explains token-holder command execution under the active SSH user's privileges. Full access remains loopback-only and bearer-authenticated, exposes only a bounded non-interactive command tool, and is removed immediately when the user returns to read-only mode.
 
 ## 11. Non-functional targets
 

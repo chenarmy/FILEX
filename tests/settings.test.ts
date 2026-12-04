@@ -241,6 +241,7 @@ describe('safe settings repository', () => {
     expect(defaultSafeSettings.autoOpenDownloadFolder).toBe(true);
     expect(defaultSafeSettings.mcpEnabled).toBe(false);
     expect(defaultSafeSettings.mcpPort).toBe(19_375);
+    expect(defaultSafeSettings.mcpAccessMode).toBe('read_only');
 
     localStorage.setItem('filex.safe-settings.v1', JSON.stringify({
       uploadConflictPolicy: 'rename',
@@ -248,6 +249,7 @@ describe('safe settings repository', () => {
       autoOpenDownloadFolder: false,
       mcpEnabled: true,
       mcpPort: 80,
+      mcpAccessMode: 'full_access',
     }));
     expect(readSafeSettings()).toMatchObject({
       uploadConflictPolicy: 'rename',
@@ -255,6 +257,12 @@ describe('safe settings repository', () => {
       autoOpenDownloadFolder: false,
       mcpEnabled: true,
       mcpPort: 1024,
+      mcpAccessMode: 'full_access',
     });
+
+    localStorage.setItem('filex.safe-settings.v1', JSON.stringify({
+      mcpAccessMode: 'unexpected',
+    }));
+    expect(readSafeSettings().mcpAccessMode).toBe('read_only');
   });
 });

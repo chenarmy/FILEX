@@ -71,9 +71,9 @@ onMounted(async () => {
   <PrivateKeyPassphraseDialog v-if="sessions.privateKeyPassphraseProfileId" />
   <TransferDialog v-if="ui.transferDialog" />
   <TunnelDialog v-if="ui.tunnelDialogOpen" />
-  <ConfirmDialog v-if="ui.confirmation" />
   <RemoteTextPreviewDialog v-if="sftp.previewLoading || sftp.preview || sftp.previewError" />
   <SettingsDialog v-if="ui.settingsOpen" />
+  <ConfirmDialog v-if="ui.confirmation" />
   <UpdateAvailableDialog v-if="updates.dialogOpen" />
   <ToastNotice v-if="ui.toast" :message="ui.toast" :tone="ui.toastTone" />
 </template>

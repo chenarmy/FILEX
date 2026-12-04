@@ -224,6 +224,7 @@ pub fn default_safe_settings() -> SafeSettings {
         auto_open_download_folder: true,
         mcp_enabled: false,
         mcp_port: 19_375,
+        mcp_access_mode: filex_contracts::McpAccessMode::ReadOnly,
         terminal_logging: false,
         compact_composer_open: false,
         backup_schedule: "daily".to_owned(),
@@ -2163,6 +2164,19 @@ mod tests {
         assert!(settings.follow_terminal_cwd);
         assert_eq!(settings.text_editor_preference, "internal");
         assert!(settings.external_editor_path.is_none());
+        assert_eq!(
+            settings.mcp_access_mode,
+            filex_contracts::McpAccessMode::ReadOnly
+        );
+    }
+
+    #[test]
+    fn safe_settings_accept_explicit_full_access_mcp_mode() {
+        let repository = Arc::new(TestSettingsRepository::default());
+        let service = SettingsService::new(repository);
+        let mut settings = default_safe_settings();
+        settings.mcp_access_mode = filex_contracts::McpAccessMode::FullAccess;
+        assert!(service.save(settings).is_ok());
     }
 
     #[test]
