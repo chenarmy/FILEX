@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.1.27] - 2026-12-04
+
+### Added
+
+- **MCP Access Modes / MCP 权限模式** (`SettingsDialog.vue`, `mcp_diagnostics.rs`, ADR-0033): added explicit `read_only` and `full_access` access levels. Read-only remains the default; disabling MCP resets it to read-only. Selecting full access requires a shared danger confirmation and shows a persistent red warning that token-holding MCP clients can execute arbitrary non-interactive SSH commands without a per-command FILEX prompt. The backend exposes `run_command` only in full-access mode and bounds commands to 2,000 bytes, 32 KiB output and 15 seconds.
+
+### Fixed
+
+- **Connection Tree State Parity / 连接状态同步** (`src/domain/connectionStatus.ts`, `ConnectionsPane.vue`, `TerminalWorkspace.vue`): connection rows, recent connections and session tabs now derive status from the same live session state instead of the persisted profile's idle status, keeping connected, reconnecting, disconnected and failed states visually consistent.
+- **MCP Confirmation Layering / MCP 确认层**: moved the shared confirmation dialog above Settings and strengthened destructive-dialog color treatment so MCP full-access consequences remain visible and operable while Settings is open.
+
 ## [0.1.26] - 2026-12-03
 
 ### Added
