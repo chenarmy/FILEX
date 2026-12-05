@@ -436,7 +436,7 @@ Every error state must answer: what failed, which target was affected, whether r
 - Connection, trust, health and error states never depend on color alone.
 - Respect reduced motion. Terminal cursor and critical progress indicators remain usable under that preference.
 
-MCP access level is presented as two explicit choices in Settings: default `Read only` and high-risk `Executable (full access)`. The full-access choice uses the destructive rose/red role, carries a persistent warning panel, and cannot become selected until the shared danger dialog clearly names that a token-holding external client can run arbitrary commands with the connected SSH user's privileges, may change or delete remote data, and will not receive a per-command FILEX confirmation. Selecting read-only never warns and removes the execution tool on the next server configuration.
+MCP access level and built-in AI Diagnose execution policy each present three explicit persisted choices: default `Read only`, `Non-destructive` (amber warning treatment and confirmation on upgrade), and high-risk `Full access` (destructive rose/red treatment, shared danger confirmation on upgrade, and persistent `role="alert"` warning panel). In the AI chat panel, elevated policies remain visibly warned with a one-click button to return to `Read only`; in MCP Settings, disabling MCP automatically resets access to `Read only`. Selecting a more restrictive level never prompts.
 
 ## 11. Visual acceptance
 

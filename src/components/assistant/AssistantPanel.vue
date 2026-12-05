@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   Activity,
+  AlertTriangle,
   Bot,
   Check,
   ChevronDown,
@@ -37,7 +38,7 @@ import {
   type AssistantContextFileReference,
   type AssistantMode,
 } from '@/api/domain/assistantApi';
-import { stripAssistantExecFence } from '@/domain/assistantExec';
+import { assistantExecPolicyRank, stripAssistantExecFence } from '@/domain/assistantExec';
 import {
   assistantSuggestedModels,
   matchAssistantProviderPreset,
@@ -51,7 +52,7 @@ import { useSessionsStore } from '@/stores/sessions';
 import { useTransfersStore } from '@/stores/transfers';
 import { useTunnelsStore } from '@/stores/tunnels';
 import { useUiStore } from '@/stores/ui';
-import type { AssistantDraftProposalV1, AssistantProposalTargetSnapshot, ConnectionProfile, SessionSummary } from '@/types/contracts';
+import type { AssistantDraftProposalV1, AssistantExecPolicy, AssistantProposalTargetSnapshot, ConnectionProfile, SessionSummary } from '@/types/contracts';
 
 const assistant = useAssistantStore();
 const connections = useConnectionsStore();
@@ -533,6 +534,21 @@ function handleComposerKeydown(event: KeyboardEvent): void {
   if (event.isComposing || event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   if (!assistantWorking.value) void send();
+}
+
+async function chooseExecPolicy(nextPolicy: AssistantExecPolicy): Promise<void> {
+  if (assistant.execPolicy === nextPolicy || assistantWorking.value) return;
+  if (assistantExecPolicyRank(nextPolicy) > assistantExecPolicyRank(assistant.execPolicy)) {
+    const isFullAccess = nextPolicy === 'full_access';
+    const accepted = await ui.confirm({
+      title: t(isFullAccess ? 'assistant.execPolicyFullAccessConfirmTitle' : 'assistant.execPolicyNonDestructiveConfirmTitle'),
+      message: t(isFullAccess ? 'assistant.execPolicyFullAccessConfirmMessage' : 'assistant.execPolicyNonDestructiveConfirmMessage'),
+      confirmLabel: t(isFullAccess ? 'assistant.execPolicyFullAccessConfirmAction' : 'assistant.execPolicyNonDestructiveConfirmAction'),
+      danger: isFullAccess,
+    });
+    if (!accepted) return;
+  }
+  await assistant.setExecPolicy(nextPolicy);
 }
 
 async function approvePendingExec(message: AssistantMessage, rememberForSession = false): Promise<void> {
@@ -1085,6 +1101,8 @@ onBeforeUnmount(() => {
               <span v-else-if="message.execAction.status === 'completed' && message.execAction.result" class="assistant-exec-status">
                 {{ t('assistant.execStatusCompleted', { code: message.execAction.result.exitCode ?? '—', ms: message.execAction.result.durationMs }) }}
                 <template v-if="message.execAction.autoApprovedInSession"> · {{ t('assistant.execStatusAutoSession') }}</template>
+                <template v-else-if="message.execAction.autoApprovedByPolicy === 'full_access'"> · {{ t('assistant.execStatusAutoFullAccess') }}</template>
+                <template v-else-if="message.execAction.autoApprovedByPolicy === 'non_destructive'"> · {{ t('assistant.execStatusAutoNonDestructive') }}</template>
               </span>
               <span v-else-if="message.execAction.status === 'denied'" class="assistant-exec-status">{{ t('assistant.execStatusDenied') }}</span>
               <span v-else-if="message.execAction.status === 'pending_approval'" class="assistant-exec-status">{{ t('assistant.execStatusPending') }}</span>
@@ -1208,6 +1226,25 @@ onBeforeUnmount(() => {
       <p class="assistant-history-note"><Database :size="12" /><span>{{ t('assistant.localHistoryNotice') }}</span></p>
     </section>
 
+    <div
+      v-if="assistant.execPolicy !== 'read_only'"
+      class="assistant-policy-banner"
+      :class="assistant.execPolicy === 'full_access' ? 'is-full-access' : 'is-non-destructive'"
+      :role="assistant.execPolicy === 'full_access' ? 'alert' : 'status'"
+    >
+      <AlertTriangle v-if="assistant.execPolicy === 'full_access'" :size="13" aria-hidden="true" />
+      <ShieldAlert v-else :size="13" aria-hidden="true" />
+      <span>{{ t(assistant.execPolicy === 'full_access' ? 'assistant.execPolicyFullAccessWarning' : 'assistant.execPolicyNonDestructiveWarning') }}</span>
+      <button
+        type="button"
+        class="assistant-policy-reset"
+        :disabled="assistantWorking"
+        @click="chooseExecPolicy('read_only')"
+      >
+        {{ t('assistant.execPolicyResetReadOnly') }}
+      </button>
+    </div>
+
     <div class="assistant-compose">
       <div class="assistant-compose-toolbar">
         <div class="assistant-mode" role="group" :aria-label="t('assistant.mode')">
@@ -1239,7 +1276,45 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div v-if="mode === 'diagnose'" class="assistant-diagnose-bar">
-        <label class="assistant-diagnose-toggle">
+        <div class="assistant-policy-switch" role="radiogroup" :aria-label="t('assistant.execPolicyLabel')">
+          <button
+            type="button"
+            role="radio"
+            class="assistant-policy-option read-only"
+            :class="{ selected: assistant.execPolicy === 'read_only' }"
+            :aria-checked="assistant.execPolicy === 'read_only'"
+            :disabled="assistantWorking"
+            :title="t('assistant.execPolicyReadOnlyHelp')"
+            @click="chooseExecPolicy('read_only')"
+          >
+            <ShieldCheck :size="11" aria-hidden="true" />{{ t('assistant.execPolicyReadOnlyShort') }}
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="assistant-policy-option non-destructive"
+            :class="{ selected: assistant.execPolicy === 'non_destructive' }"
+            :aria-checked="assistant.execPolicy === 'non_destructive'"
+            :disabled="assistantWorking"
+            :title="t('assistant.execPolicyNonDestructiveHelp')"
+            @click="chooseExecPolicy('non_destructive')"
+          >
+            <ShieldAlert :size="11" aria-hidden="true" />{{ t('assistant.execPolicyNonDestructiveShort') }}
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="assistant-policy-option full-access"
+            :class="{ selected: assistant.execPolicy === 'full_access' }"
+            :aria-checked="assistant.execPolicy === 'full_access'"
+            :disabled="assistantWorking"
+            :title="t('assistant.execPolicyFullAccessHelp')"
+            @click="chooseExecPolicy('full_access')"
+          >
+            <AlertTriangle :size="11" aria-hidden="true" />{{ t('assistant.execPolicyFullAccessShort') }}
+          </button>
+        </div>
+        <label v-if="assistant.execPolicy === 'read_only'" class="assistant-diagnose-toggle">
           <input v-model="assistant.autoRunReadOnly" type="checkbox" :disabled="assistantWorking">
           <span>{{ t('assistant.diagnoseAutoRunReadOnly') }}</span>
         </label>
@@ -1281,7 +1356,19 @@ onBeforeUnmount(() => {
         @keydown="handleComposerKeydown"
       />
       <div class="assistant-compose-footer">
-        <small>{{ mode === 'diagnose' ? t('assistant.diagnoseFooterHint') : `${t('assistant.neverExecutes')} ${t('assistant.sendHint')}` }}</small>
+        <small>
+          {{
+            mode === 'diagnose'
+              ? t(
+                assistant.execPolicy === 'full_access'
+                  ? 'assistant.diagnoseFooterHintFullAccess'
+                  : assistant.execPolicy === 'non_destructive'
+                    ? 'assistant.diagnoseFooterHintNonDestructive'
+                    : 'assistant.diagnoseFooterHint',
+              )
+              : `${t('assistant.neverExecutes')} ${t('assistant.sendHint')}`
+          }}
+        </small>
         <button v-if="assistantWorking" type="button" class="button" @click="stop"><Square :size="12" />{{ t('assistant.cancel') }}</button>
         <button
           v-else

@@ -646,12 +646,21 @@ pub fn mcp_tools_schema(access_mode: McpAccessMode) -> Value {
             }
         ]
     });
-    if access_mode == McpAccessMode::FullAccess
+    if access_mode != McpAccessMode::ReadOnly
         && let Some(tools) = schema.get_mut("tools").and_then(Value::as_array_mut)
     {
+        let description = match access_mode {
+            McpAccessMode::NonDestructive => {
+                "NON-DESTRUCTIVE ACCESS: execute a bounded non-interactive shell command on a connected SSH session with the session user's privileges. Read-only and non-destructive write/config commands run without per-command prompts; destructive and blocked commands are rejected by FILEX policy."
+            }
+            McpAccessMode::FullAccess => {
+                "FULL ACCESS: execute a bounded non-interactive shell command on a connected SSH session with the session user's privileges. Commands may modify or delete remote state. FILEX does not prompt per command in this mode; the external MCP client and its bearer token are trusted by the user."
+            }
+            McpAccessMode::ReadOnly => unreachable!(),
+        };
         tools.push(json!({
             "name": "run_command",
-            "description": "FULL ACCESS: execute a bounded non-interactive shell command on a connected SSH session with the session user's privileges. Commands may modify or delete remote state. FILEX does not prompt per command in this mode; the external MCP client and its bearer token are trusted by the user.",
+            "description": description,
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -895,9 +904,9 @@ async fn call_mcp_tool(
             }
         }
         "run_command" => {
-            if access_mode != McpAccessMode::FullAccess {
+            if access_mode == McpAccessMode::ReadOnly {
                 return tool_error(
-                    "Rejected by FILEX MCP security policy: full execution is disabled. Select Executable (full access) in FILEX Settings first.",
+                    "Rejected by FILEX MCP security policy: command execution is disabled. Select Non-destructive or Full access in FILEX Settings first.",
                 );
             }
             let Some(session_id) = args.get("sessionId").and_then(Value::as_str) else {
@@ -906,7 +915,7 @@ async fn call_mcp_tool(
             let Some(command) = args.get("command").and_then(Value::as_str) else {
                 return tool_error("Missing required parameter: command");
             };
-            let risk = match validate_mcp_full_access_command(command) {
+            let risk = match validate_mcp_command_for_mode(command, access_mode) {
                 Ok(risk) => risk,
                 Err(reason) => return tool_error(reason),
             };
@@ -993,12 +1002,37 @@ pub fn validate_mcp_diagnostic_command(command: &str) -> Result<(), String> {
     }
 }
 
-pub fn validate_mcp_full_access_command(command: &str) -> Result<AssistantCommandRisk, String> {
+pub fn validate_mcp_command_for_mode(
+    command: &str,
+    access_mode: McpAccessMode,
+) -> Result<AssistantCommandRisk, String> {
     let risk = classify_assistant_command(command);
     if risk == AssistantCommandRisk::Blocked {
         return Err("Rejected by FILEX MCP security policy: command is empty, oversized, or contains blocked control characters.".to_owned());
     }
-    Ok(risk)
+    match access_mode {
+        McpAccessMode::ReadOnly => match risk {
+            AssistantCommandRisk::ReadOnly => Ok(risk),
+            _ => Err(
+                "Rejected by FILEX MCP security policy: command execution is disabled in read-only mode."
+                    .to_owned(),
+            ),
+        },
+        McpAccessMode::NonDestructive => match risk {
+            AssistantCommandRisk::ReadOnly | AssistantCommandRisk::RequiresConfirmation => Ok(risk),
+            AssistantCommandRisk::Destructive => Err(
+                "Rejected by FILEX MCP security policy: destructive commands are blocked in non-destructive mode. Switch MCP access to Full access in FILEX Settings if you explicitly intend to allow destructive execution."
+                    .to_owned(),
+            ),
+            AssistantCommandRisk::Blocked => unreachable!(),
+        },
+        McpAccessMode::FullAccess => Ok(risk),
+    }
+}
+
+#[cfg(test)]
+pub fn validate_mcp_full_access_command(command: &str) -> Result<AssistantCommandRisk, String> {
+    validate_mcp_command_for_mode(command, McpAccessMode::FullAccess)
 }
 
 pub fn validate_mcp_read_path(path: &str) -> Result<(), String> {
@@ -1302,6 +1336,49 @@ mod tests {
                 .any(|item| item["name"] == "run_diagnostic_command")
         );
         assert!(!list.iter().any(|item| item["name"] == "run_command"));
+    }
+
+    #[test]
+    fn non_destructive_schema_and_validation_allow_safe_writes_but_block_destructive() {
+        let tools = handle_protocol_method(
+            "tools/list",
+            json!(4),
+            &json!({}),
+            McpAccessMode::NonDestructive,
+        )
+        .expect("tools/list response");
+        let list = tools["result"]["tools"].as_array().expect("tools array");
+        assert_eq!(list.len(), 9);
+        let run_command = list
+            .iter()
+            .find(|item| item["name"] == "run_command")
+            .expect("run_command tool present");
+        assert!(
+            run_command["description"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("NON-DESTRUCTIVE ACCESS")
+        );
+
+        assert_eq!(
+            validate_mcp_command_for_mode("uname -a", McpAccessMode::NonDestructive)
+                .expect("read-only allowed"),
+            AssistantCommandRisk::ReadOnly
+        );
+        assert_eq!(
+            validate_mcp_command_for_mode("echo test > /tmp/file", McpAccessMode::NonDestructive)
+                .expect("non-destructive write allowed"),
+            AssistantCommandRisk::RequiresConfirmation
+        );
+        assert!(
+            validate_mcp_command_for_mode("systemctl restart nginx", McpAccessMode::NonDestructive)
+                .is_err()
+        );
+        assert!(
+            validate_mcp_command_for_mode("rm -rf /tmp/test", McpAccessMode::NonDestructive)
+                .is_err()
+        );
+        assert!(validate_mcp_command_for_mode("   ", McpAccessMode::NonDestructive).is_err());
     }
 
     #[test]

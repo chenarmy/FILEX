@@ -225,6 +225,7 @@ pub fn default_safe_settings() -> SafeSettings {
         mcp_enabled: false,
         mcp_port: 19_375,
         mcp_access_mode: filex_contracts::McpAccessMode::ReadOnly,
+        assistant_exec_policy: filex_contracts::AssistantExecPolicy::ReadOnly,
         terminal_logging: false,
         compact_composer_open: false,
         backup_schedule: "daily".to_owned(),
@@ -2168,15 +2169,37 @@ mod tests {
             settings.mcp_access_mode,
             filex_contracts::McpAccessMode::ReadOnly
         );
+        assert_eq!(
+            settings.assistant_exec_policy,
+            filex_contracts::AssistantExecPolicy::ReadOnly
+        );
     }
 
     #[test]
-    fn safe_settings_accept_explicit_full_access_mcp_mode() {
+    fn safe_settings_accept_explicit_mcp_and_assistant_exec_modes() {
         let repository = Arc::new(TestSettingsRepository::default());
         let service = SettingsService::new(repository);
-        let mut settings = default_safe_settings();
-        settings.mcp_access_mode = filex_contracts::McpAccessMode::FullAccess;
-        assert!(service.save(settings).is_ok());
+        for (mcp_mode, assistant_policy) in [
+            (
+                filex_contracts::McpAccessMode::ReadOnly,
+                filex_contracts::AssistantExecPolicy::ReadOnly,
+            ),
+            (
+                filex_contracts::McpAccessMode::NonDestructive,
+                filex_contracts::AssistantExecPolicy::NonDestructive,
+            ),
+            (
+                filex_contracts::McpAccessMode::FullAccess,
+                filex_contracts::AssistantExecPolicy::FullAccess,
+            ),
+        ] {
+            let mut settings = default_safe_settings();
+            settings.mcp_access_mode = mcp_mode;
+            settings.assistant_exec_policy = assistant_policy;
+            let saved = service.save(settings).expect("mode combination saves");
+            assert_eq!(saved.mcp_access_mode, mcp_mode);
+            assert_eq!(saved.assistant_exec_policy, assistant_policy);
+        }
     }
 
     #[test]

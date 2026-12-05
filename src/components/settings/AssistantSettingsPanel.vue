@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { Bot, ExternalLink, KeyRound, ShieldCheck } from 'lucide-vue-next';
+import { AlertTriangle, Bot, ExternalLink, KeyRound, ShieldAlert, ShieldCheck } from 'lucide-vue-next';
 import { t } from '@/i18n';
+import { assistantExecPolicyRank } from '@/domain/assistantExec';
 import {
   assistantEndpointAllowsKeyless,
   assistantProviderPresetById,
@@ -12,8 +13,19 @@ import {
   type AssistantProviderPresetId,
 } from '@/domain/assistantProviders';
 import { useAssistantStore } from '@/stores/assistant';
+import { useUiStore } from '@/stores/ui';
+import type { AssistantExecPolicy } from '@/types/contracts';
+
+const props = defineProps<{
+  execPolicy: AssistantExecPolicy;
+}>();
+
+const emit = defineEmits<{
+  'update:execPolicy': [value: AssistantExecPolicy];
+}>();
 
 const assistant = useAssistantStore();
+const ui = useUiStore();
 const providerPresetId = ref<AssistantProviderPresetId>('openai');
 const endpoint = ref('');
 const model = ref('');
@@ -126,6 +138,21 @@ function markDirty(): void {
   dirty.value = true;
 }
 
+async function chooseExecPolicy(nextPolicy: AssistantExecPolicy): Promise<void> {
+  if (props.execPolicy === nextPolicy || saving.value) return;
+  if (assistantExecPolicyRank(nextPolicy) > assistantExecPolicyRank(props.execPolicy)) {
+    const isFullAccess = nextPolicy === 'full_access';
+    const accepted = await ui.confirm({
+      title: t(isFullAccess ? 'assistant.execPolicyFullAccessConfirmTitle' : 'assistant.execPolicyNonDestructiveConfirmTitle'),
+      message: t(isFullAccess ? 'assistant.execPolicyFullAccessConfirmMessage' : 'assistant.execPolicyNonDestructiveConfirmMessage'),
+      confirmLabel: t(isFullAccess ? 'assistant.execPolicyFullAccessConfirmAction' : 'assistant.execPolicyNonDestructiveConfirmAction'),
+      danger: isFullAccess,
+    });
+    if (!accepted) return;
+  }
+  emit('update:execPolicy', nextPolicy);
+}
+
 onMounted(async () => {
   await assistant.initialize();
   reset();
@@ -226,6 +253,64 @@ defineExpose({ save, reset });
         <span />
       </label>
     </div>
+
+    <div
+      class="setting-row mcp-access-row"
+      :class="{
+        'mcp-non-destructive-row': props.execPolicy === 'non_destructive',
+        'mcp-full-access-row': props.execPolicy === 'full_access',
+      }"
+    >
+      <div>
+        <strong>{{ t('settings.assistantExecPolicy') }}</strong>
+        <small>{{ t('settings.assistantExecPolicyHelp') }}</small>
+      </div>
+      <div class="mcp-access-options" role="radiogroup" :aria-label="t('settings.assistantExecPolicy')">
+        <button
+          type="button"
+          role="radio"
+          class="mcp-access-option read-only"
+          :class="{ selected: props.execPolicy === 'read_only' }"
+          :aria-checked="props.execPolicy === 'read_only'"
+          @click="chooseExecPolicy('read_only')"
+        >
+          <ShieldCheck :size="13" />
+          <span><strong>{{ t('assistant.execPolicyReadOnly') }}</strong><small>{{ t('assistant.execPolicyReadOnlyHelp') }}</small></span>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          class="mcp-access-option non-destructive"
+          :class="{ selected: props.execPolicy === 'non_destructive' }"
+          :aria-checked="props.execPolicy === 'non_destructive'"
+          @click="chooseExecPolicy('non_destructive')"
+        >
+          <ShieldAlert :size="13" />
+          <span><strong>{{ t('assistant.execPolicyNonDestructive') }}</strong><small>{{ t('assistant.execPolicyNonDestructiveHelp') }}</small></span>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          class="mcp-access-option full-access"
+          :class="{ selected: props.execPolicy === 'full_access' }"
+          :aria-checked="props.execPolicy === 'full_access'"
+          @click="chooseExecPolicy('full_access')"
+        >
+          <AlertTriangle :size="13" />
+          <span><strong>{{ t('assistant.execPolicyFullAccess') }}</strong><small>{{ t('assistant.execPolicyFullAccessHelp') }}</small></span>
+        </button>
+      </div>
+    </div>
+
+    <p v-if="props.execPolicy === 'full_access'" class="mcp-full-access-warning" role="alert">
+      <AlertTriangle :size="14" aria-hidden="true" />
+      <span>{{ t('assistant.execPolicyFullAccessWarning') }}</span>
+    </p>
+    <p v-else-if="props.execPolicy === 'non_destructive'" class="mcp-non-destructive-warning" role="status">
+      <ShieldAlert :size="14" aria-hidden="true" />
+      <span>{{ t('assistant.execPolicyNonDestructiveWarning') }}</span>
+    </p>
+    <p v-else class="settings-license-note">{{ t('settings.assistantExecPolicyReadOnlyNotice') }}</p>
 
     <p class="assistant-settings-disclosure">
       <ExternalLink :size="13" />

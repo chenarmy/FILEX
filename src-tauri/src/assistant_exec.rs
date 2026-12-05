@@ -1,3 +1,4 @@
+use filex_contracts::AssistantExecPolicy;
 use serde::{Deserialize, Serialize};
 
 pub const ASSISTANT_EXEC_MAX_OUTPUT_BYTES: usize = 32 * 1024;
@@ -41,6 +42,27 @@ pub fn classify_assistant_command(command: &str) -> AssistantCommandRisk {
         return AssistantCommandRisk::Destructive;
     }
     AssistantCommandRisk::RequiresConfirmation
+}
+
+pub fn assistant_command_permitted_by_policy(
+    risk: AssistantCommandRisk,
+    policy: AssistantExecPolicy,
+    approved_by_user: bool,
+) -> bool {
+    match risk {
+        AssistantCommandRisk::Blocked => false,
+        AssistantCommandRisk::ReadOnly => true,
+        AssistantCommandRisk::RequiresConfirmation => {
+            approved_by_user
+                || matches!(
+                    policy,
+                    AssistantExecPolicy::NonDestructive | AssistantExecPolicy::FullAccess
+                )
+        }
+        AssistantCommandRisk::Destructive => {
+            approved_by_user || policy == AssistantExecPolicy::FullAccess
+        }
+    }
 }
 
 fn is_read_only_command(trimmed: &str) -> bool {
@@ -1610,7 +1632,10 @@ fn is_destructive_stage(raw_tokens: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{AssistantCommandRisk, classify_assistant_command};
+    use super::{
+        AssistantCommandRisk, AssistantExecPolicy, assistant_command_permitted_by_policy,
+        classify_assistant_command,
+    };
 
     #[test]
     fn classifies_common_server_diagnostic_pipelines_as_read_only() {
@@ -1810,5 +1835,68 @@ mod tests {
             classify_assistant_command("ps \u{202E}aux"),
             AssistantCommandRisk::Blocked
         );
+    }
+
+    #[test]
+    fn enforces_three_tier_assistant_exec_policy() {
+        assert!(assistant_command_permitted_by_policy(
+            AssistantCommandRisk::ReadOnly,
+            AssistantExecPolicy::ReadOnly,
+            false
+        ));
+        assert!(!assistant_command_permitted_by_policy(
+            AssistantCommandRisk::RequiresConfirmation,
+            AssistantExecPolicy::ReadOnly,
+            false
+        ));
+        assert!(assistant_command_permitted_by_policy(
+            AssistantCommandRisk::RequiresConfirmation,
+            AssistantExecPolicy::ReadOnly,
+            true
+        ));
+        assert!(!assistant_command_permitted_by_policy(
+            AssistantCommandRisk::Destructive,
+            AssistantExecPolicy::ReadOnly,
+            false
+        ));
+
+        assert!(assistant_command_permitted_by_policy(
+            AssistantCommandRisk::RequiresConfirmation,
+            AssistantExecPolicy::NonDestructive,
+            false
+        ));
+        assert!(!assistant_command_permitted_by_policy(
+            AssistantCommandRisk::Destructive,
+            AssistantExecPolicy::NonDestructive,
+            false
+        ));
+        assert!(assistant_command_permitted_by_policy(
+            AssistantCommandRisk::Destructive,
+            AssistantExecPolicy::NonDestructive,
+            true
+        ));
+
+        assert!(assistant_command_permitted_by_policy(
+            AssistantCommandRisk::RequiresConfirmation,
+            AssistantExecPolicy::FullAccess,
+            false
+        ));
+        assert!(assistant_command_permitted_by_policy(
+            AssistantCommandRisk::Destructive,
+            AssistantExecPolicy::FullAccess,
+            false
+        ));
+
+        for policy in [
+            AssistantExecPolicy::ReadOnly,
+            AssistantExecPolicy::NonDestructive,
+            AssistantExecPolicy::FullAccess,
+        ] {
+            assert!(!assistant_command_permitted_by_policy(
+                AssistantCommandRisk::Blocked,
+                policy,
+                true
+            ));
+        }
     }
 }

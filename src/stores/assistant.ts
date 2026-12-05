@@ -36,6 +36,7 @@ import {
   parseAssistantExecRequest,
   rememberAssistantSessionCommand,
   resolveAssistantExecTarget,
+  shouldAutoRunAssistantCommand,
   type AssistantExecTargetCandidate,
 } from '@/domain/assistantExec';
 import {
@@ -52,8 +53,10 @@ import { parseAssistantDraftContent, type AssistantProposalNotice } from '@/doma
 import { useConnectionsStore } from '@/stores/connections';
 import { useEventsStore } from '@/stores/events';
 import { useSessionsStore } from '@/stores/sessions';
+import { useSettingsStore } from '@/stores/settings';
 import type {
   AssistantDraftProposalV1,
+  AssistantExecPolicy,
   AssistantProposalTargetSnapshot,
   ConnectionProfile,
   SessionSummary,
@@ -69,6 +72,7 @@ export interface AssistantExecAction {
   stale: boolean;
   stepIndex: number;
   autoApprovedInSession?: boolean;
+  autoApprovedByPolicy?: AssistantExecPolicy;
   result?: AssistantCommandExecutionResult;
   errorKey?: string;
 }
@@ -119,6 +123,8 @@ export const useAssistantStore = defineStore('assistant', () => {
   const pendingProposalTargets = new Map<string, PendingProposalTarget>();
   const sessions = useSessionsStore();
   const connections = useConnectionsStore();
+  const settings = useSettingsStore();
+  const execPolicy = computed<AssistantExecPolicy>(() => settings.value.assistantExecPolicy);
 
   const connectedSshSessions = computed<SessionSummary[]>(() => sessions.summaries.filter(
     (session) => session.state === 'connected' && session.sessionKind === 'ssh',
@@ -191,6 +197,23 @@ export const useAssistantStore = defineStore('assistant', () => {
 
   function clearSessionApprovals(): void {
     sessionApprovalsByBinding.value = {};
+  }
+
+  async function setExecPolicy(nextPolicy: AssistantExecPolicy): Promise<boolean> {
+    if (settings.value.assistantExecPolicy === nextPolicy) return true;
+    const saved = await settings.save({
+      ...settings.value,
+      assistantExecPolicy: nextPolicy,
+      shortcuts: { ...settings.value.shortcuts },
+    });
+    if (!saved) return false;
+    useEventsStore().record(
+      'system',
+      'ASSISTANT_EXEC_POLICY_CHANGED',
+      nextPolicy === 'full_access' ? 'warning' : 'info',
+      { policy: nextPolicy },
+    );
+    return true;
   }
 
   function matchingLiveSession(target: AssistantProposalTargetSnapshot): SessionSummary | null {
@@ -618,7 +641,11 @@ export const useAssistantStore = defineStore('assistant', () => {
     };
     const bindingKey = assistantApprovalBindingKey(target);
     const approvedForTarget = sessionApprovalsByBinding.value[bindingKey] ?? [];
-    if (risk === 'read_only' && autoRunReadOnly.value) {
+    const currentPolicy = execPolicy.value;
+    if (shouldAutoRunAssistantCommand(risk, currentPolicy, autoRunReadOnly.value)) {
+      if (risk !== 'read_only') {
+        message.execAction.autoApprovedByPolicy = currentPolicy;
+      }
       await executeActionAndContinue(message, false, context);
     } else if (
       isAssistantCommandRememberedInSession(
@@ -965,6 +992,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     activeConversationId,
     busy,
     execBusy,
+    execPolicy,
     autoRunReadOnly,
     sessionApprovedCommands,
     connectedSshSessions,
@@ -989,6 +1017,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     approveExecAction,
     denyExecAction,
     clearSessionApprovals,
+    setExecPolicy,
     clearConversation,
     createConversation,
     selectConversation,

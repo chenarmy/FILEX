@@ -202,6 +202,8 @@ pub struct SafeSettings {
     pub mcp_port: u16,
     #[serde(default)]
     pub mcp_access_mode: McpAccessMode,
+    #[serde(default)]
+    pub assistant_exec_policy: AssistantExecPolicy,
     pub terminal_logging: bool,
     #[serde(default)]
     pub compact_composer_open: bool,
@@ -228,6 +230,16 @@ fn default_mcp_port() -> u16 {
 pub enum McpAccessMode {
     #[default]
     ReadOnly,
+    NonDestructive,
+    FullAccess,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AssistantExecPolicy {
+    #[default]
+    ReadOnly,
+    NonDestructive,
     FullAccess,
 }
 

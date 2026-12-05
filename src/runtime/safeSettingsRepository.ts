@@ -50,6 +50,7 @@ export const defaultSafeSettings: SafeSettings = {
   mcpEnabled: false,
   mcpPort: 19_375,
   mcpAccessMode: 'read_only',
+  assistantExecPolicy: 'read_only',
   terminalLogging: false,
   compactComposerOpen: false,
   backupSchedule: 'daily',
@@ -139,7 +140,8 @@ export function normalizeSafeSettings(input: Partial<SafeSettings>): SafeSetting
     autoOpenDownloadFolder: input.autoOpenDownloadFolder !== false,
     mcpEnabled: input.mcpEnabled === true,
     mcpPort: clampNumber(input.mcpPort, 1024, 65_535, defaultSafeSettings.mcpPort),
-    mcpAccessMode: input.mcpAccessMode === 'full_access' ? 'full_access' : 'read_only',
+    mcpAccessMode: normalizeAccessTier(input.mcpAccessMode),
+    assistantExecPolicy: normalizeAccessTier(input.assistantExecPolicy),
     terminalLogging: input.terminalLogging === true,
     compactComposerOpen: input.compactComposerOpen === true,
     backupSchedule: ['off', 'daily', 'weekly'].includes(input.backupSchedule ?? '')
@@ -150,6 +152,13 @@ export function normalizeSafeSettings(input: Partial<SafeSettings>): SafeSetting
       : defaultSafeSettings.updateChannel,
     shortcuts: normalizeKeyboardShortcuts(input.shortcuts),
   };
+}
+
+function normalizeAccessTier(
+  value: string | undefined,
+): SafeSettings['mcpAccessMode'] {
+  if (value === 'full_access' || value === 'non_destructive') return value;
+  return 'read_only';
 }
 
 function normalizeFontFamily(

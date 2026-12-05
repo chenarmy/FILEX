@@ -34,7 +34,8 @@ export type CredentialStoreStatus = 'available' | 'locked' | 'unavailable' | 'un
 export type AuthenticationMethod = 'password' | 'private_key' | 'agent';
 export type TextEditorPreference = 'internal' | 'external';
 export type FileBrowserPosition = 'bottom' | 'right';
-export type McpAccessMode = 'read_only' | 'full_access';
+export type McpAccessMode = 'read_only' | 'non_destructive' | 'full_access';
+export type AssistantExecPolicy = 'read_only' | 'non_destructive' | 'full_access';
 
 export interface AppError {
   code: string;
@@ -871,6 +872,7 @@ export interface SafeSettings {
   mcpEnabled: boolean;
   mcpPort: number;
   mcpAccessMode: McpAccessMode;
+  assistantExecPolicy: AssistantExecPolicy;
   terminalLogging: boolean;
   compactComposerOpen: boolean;
   backupSchedule: 'off' | 'daily' | 'weekly';

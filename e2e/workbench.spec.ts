@@ -314,17 +314,29 @@ test('previews and saves a terminal palette only after confirmation', async ({ p
   ).toHaveAttribute('aria-selected', 'true');
 });
 
-test('keeps MCP read-only until full access is explicitly confirmed', async ({ page }) => {
+test('keeps MCP read-only until non-destructive or full access is explicitly confirmed', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: '设置', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'MCP 终端诊断', exact: true }).click();
 
-  const readOnly = dialog.getByRole('radio', { name: /只读/ });
-  const fullAccess = dialog.getByRole('radio', { name: /可执行/ });
+  const readOnly = dialog.getByRole('radio', { name: /只读（推荐）/ });
+  const nonDestructive = dialog.getByRole('radio', { name: /非破坏性可执行/ });
+  const fullAccess = dialog.getByRole('radio', { name: /完全访问/ });
   await expect(readOnly).toHaveAttribute('aria-checked', 'true');
+  await expect(nonDestructive).toHaveAttribute('aria-checked', 'false');
   await expect(fullAccess).toHaveAttribute('aria-checked', 'false');
 
+  // Upgrade to non-destructive requires confirmation and shows amber warning.
+  await nonDestructive.click();
+  const nonDestructiveConfirm = page.getByRole('alertdialog');
+  await expect(nonDestructiveConfirm).toContainText('破坏性');
+  await expect(nonDestructive).toHaveAttribute('aria-checked', 'false');
+  await nonDestructiveConfirm.getByRole('button', { name: '启用非破坏性可执行' }).click();
+  await expect(nonDestructive).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.locator('.mcp-non-destructive-warning')).toContainText('高危破坏性命令仍会被 FILEX 后端拦截');
+
+  // Upgrade to full access requires danger confirmation and shows rose/red alert.
   await fullAccess.click();
   const warning = page.getByRole('alertdialog');
   await expect(warning).toContainText('不会逐条弹出 FILEX 确认');
@@ -337,12 +349,17 @@ test('keeps MCP read-only until full access is explicitly confirmed', async ({ p
   await expect(fullAccess).toHaveAttribute('aria-checked', 'true');
   await expect(dialog.locator('.mcp-full-access-warning')).toContainText('完成任务后请立即切回只读权限');
 
+  // Downgrading from full_access to non_destructive happens immediately without confirmation.
+  await nonDestructive.click();
+  await expect(nonDestructive).toHaveAttribute('aria-checked', 'true');
+
   const enableServer = dialog.getByRole('checkbox');
   await enableServer.check();
-  await expect(fullAccess).toHaveAttribute('aria-checked', 'true');
+  await expect(nonDestructive).toHaveAttribute('aria-checked', 'true');
   await enableServer.uncheck();
   await expect(readOnly).toHaveAttribute('aria-checked', 'true');
   await expect(dialog.locator('.mcp-full-access-warning')).toHaveCount(0);
+  await expect(dialog.locator('.mcp-non-destructive-warning')).toHaveCount(0);
 
   await fullAccess.click();
   await page.getByRole('alertdialog').getByRole('button', { name: '启用完全访问' }).click();
@@ -354,6 +371,66 @@ test('keeps MCP read-only until full access is explicitly confirmed', async ({ p
   await page.screenshot({ path: 'test-results/mcp-full-access-warning-dark-1440.png' });
   await page.setViewportSize({ width: 960, height: 640 });
   await page.screenshot({ path: 'test-results/mcp-full-access-warning-dark-960x640.png' });
+});
+
+test('supports 3-tier persisted execution policy in built-in AI chat with warnings and one-click reset', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => {
+    const root = document.querySelector<TestVueAppRoot>('#app');
+    const pinia = root?.__vue_app__?.config.globalProperties.$pinia;
+    const sessions = pinia?._s.get('sessions');
+    if (!sessions) throw new Error('Sessions store unavailable');
+    sessions.summaries = [{
+      id: 'ai-policy-session',
+      generation: 1,
+      profileId: 'ai-policy-profile',
+      sessionKind: 'ssh',
+      capabilities: ['remote_shell'],
+      state: 'connected',
+      host: '192.0.2.88',
+      port: 22,
+      username: 'ops',
+      lastError: null,
+    }];
+    sessions.activeSessionId = 'ai-policy-session';
+  });
+
+  await page.getByRole('button', { name: 'AI 助手' }).click();
+  const assistantPane = page.locator('.assistant-panel');
+  await assistantPane.getByRole('button', { name: '自动诊断', exact: true }).click();
+
+  const policyGroup = assistantPane.getByRole('radiogroup', { name: '命令执行权限' });
+  const readOnly = policyGroup.getByRole('radio', { name: '仅只读' });
+  const nonDestructive = policyGroup.getByRole('radio', { name: '非破坏性' });
+  const fullAuto = policyGroup.getByRole('radio', { name: '完全自动' });
+
+  await expect(readOnly).toHaveAttribute('aria-checked', 'true');
+  await expect(assistantPane.locator('.assistant-policy-banner')).toHaveCount(0);
+
+  // Upgrade to non_destructive.
+  await nonDestructive.click();
+  const nonDestructiveDialog = page.getByRole('alertdialog');
+  await expect(nonDestructiveDialog).toContainText('高危破坏性命令仍会弹出目标确认对话框');
+  await nonDestructiveDialog.getByRole('button', { name: '启用非破坏性自动执行' }).click();
+  await expect(nonDestructive).toHaveAttribute('aria-checked', 'true');
+  await expect(assistantPane.locator('.assistant-policy-banner')).toContainText('已开启非破坏性自动执行');
+
+  // Upgrade to full_access.
+  await fullAuto.click();
+  const fullAutoDialog = page.getByRole('alertdialog');
+  await expect(fullAutoDialog).toContainText('提示词注入风险');
+  await fullAutoDialog.getByRole('button', { name: '启用完全自动执行' }).click();
+  await expect(fullAuto).toHaveAttribute('aria-checked', 'true');
+  await expect(assistantPane.locator('.assistant-policy-banner.is-full-access')).toContainText('高风险：已开启完全自动执行');
+
+  // Persists across reload and stays visible in the AI panel.
+  await page.reload();
+  await page.getByRole('button', { name: 'AI 助手' }).click();
+  await expect(page.locator('.assistant-policy-banner.is-full-access')).toContainText('高风险：已开启完全自动执行');
+
+  // One-click reset returns immediately to read_only without confirmation.
+  await page.locator('.assistant-policy-reset').click();
+  await expect(page.locator('.assistant-policy-banner')).toHaveCount(0);
 });
 
 test('keeps the terminal palette preview usable at minimum size in light theme', async ({ page }) => {

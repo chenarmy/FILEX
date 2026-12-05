@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   ASSISTANT_SESSION_APPROVAL_LIMIT,
   assistantApprovalBindingKey,
+  assistantExecPolicyRank,
   formatAssistantExecOutputForModel,
   isAssistantCommandRememberedInSession,
   parseAssistantExecRequest,
   rememberAssistantSessionCommand,
+  shouldAutoRunAssistantCommand,
   stripAssistantExecFence,
 } from '@/domain/assistantExec';
 
@@ -135,5 +137,30 @@ describe('assistant diagnostic execution protocol', () => {
     expect(approved).toHaveLength(ASSISTANT_SESSION_APPROVAL_LIMIT);
     expect(approved[0]).toBe('cmd-5');
     expect(approved[approved.length - 1]).toBe(`cmd-${ASSISTANT_SESSION_APPROVAL_LIMIT + 4}`);
+  });
+
+  it('enforces the 3-tier assistant execution policy across risk classes', () => {
+    expect(assistantExecPolicyRank('read_only')).toBe(0);
+    expect(assistantExecPolicyRank('non_destructive')).toBe(1);
+    expect(assistantExecPolicyRank('full_access')).toBe(2);
+
+    // read_only policy
+    expect(shouldAutoRunAssistantCommand('read_only', 'read_only', true)).toBe(true);
+    expect(shouldAutoRunAssistantCommand('read_only', 'read_only', false)).toBe(false);
+    expect(shouldAutoRunAssistantCommand('requires_confirmation', 'read_only', true)).toBe(false);
+    expect(shouldAutoRunAssistantCommand('destructive', 'read_only', true)).toBe(false);
+    expect(shouldAutoRunAssistantCommand('blocked', 'read_only', true)).toBe(false);
+
+    // non_destructive policy
+    expect(shouldAutoRunAssistantCommand('read_only', 'non_destructive', false)).toBe(true);
+    expect(shouldAutoRunAssistantCommand('requires_confirmation', 'non_destructive', false)).toBe(true);
+    expect(shouldAutoRunAssistantCommand('destructive', 'non_destructive', true)).toBe(false);
+    expect(shouldAutoRunAssistantCommand('blocked', 'non_destructive', true)).toBe(false);
+
+    // full_access policy
+    expect(shouldAutoRunAssistantCommand('read_only', 'full_access', false)).toBe(true);
+    expect(shouldAutoRunAssistantCommand('requires_confirmation', 'full_access', false)).toBe(true);
+    expect(shouldAutoRunAssistantCommand('destructive', 'full_access', false)).toBe(true);
+    expect(shouldAutoRunAssistantCommand('blocked', 'full_access', true)).toBe(false);
   });
 });

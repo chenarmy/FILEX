@@ -1,8 +1,27 @@
 import type { AssistantCommandExecutionResult, AssistantCommandRisk } from '@/api/domain/assistantApi';
+import type { AssistantExecPolicy } from '@/types/contracts';
 
 export const ASSISTANT_DIAGNOSE_MAX_STEPS = 6;
 export const ASSISTANT_DIAGNOSE_MULTI_MAX_STEPS = 12;
 export const ASSISTANT_SESSION_APPROVAL_LIMIT = 32;
+
+export function assistantExecPolicyRank(policy: AssistantExecPolicy): number {
+  if (policy === 'full_access') return 2;
+  if (policy === 'non_destructive') return 1;
+  return 0;
+}
+
+export function shouldAutoRunAssistantCommand(
+  risk: AssistantCommandRisk,
+  policy: AssistantExecPolicy,
+  autoRunReadOnly: boolean,
+): boolean {
+  if (risk === 'blocked') return false;
+  if (risk === 'read_only') return autoRunReadOnly || policy !== 'read_only';
+  if (risk === 'requires_confirmation') return policy === 'non_destructive' || policy === 'full_access';
+  if (risk === 'destructive') return policy === 'full_access';
+  return false;
+}
 
 export function assistantDiagnoseMaxSteps(targetCount: number): number {
   const normalized = Math.max(1, Math.floor(targetCount));

@@ -4,7 +4,7 @@ Status: accepted
 
 Date: 2026-11-24
 
-Amended: 2026-12-04
+Amended: 2026-12-05
 
 ## Context
 
@@ -25,11 +25,13 @@ Operators frequently use external AI coding assistants and diagnostic tools (suc
   - `list_remote_files`
   - `read_remote_file` (rejecting sensitive targets via `references_sensitive_target`)
 - Surface enable/disable, port, status, token rotation, and one-click JSON config copy in Settings -> MCP Terminal Diagnostics.
-- Keep `read_only` as the default and safe access mode. Selecting `full_access` is always an explicit user action, never inherited from a legacy setting, and is presented as a destructive security choice rather than a normal preference.
-- Require a shared danger confirmation before `full_access` can be selected. The confirmation names the full-access consequences: any local process or MCP client with the bearer token can run arbitrary non-interactive commands in a connected SSH session under that session user's privileges, with no per-command FILEX prompt; those commands may alter or delete remote data, change services, expose readable data, or interrupt access.
-- In `full_access`, expose the standard diagnostic tools plus `run_command`. Continue to require an explicit connected SSH session ID and use its current session generation. Bound each command to 2,000 UTF-8 bytes, 32 KiB of combined output and a 15-second timeout; reject blocked control characters, redact output on a best-effort basis, and return the structured exit status.
+- Keep `read_only` as the default and safe access mode, and support a 3-tier access model (`read_only`, `non_destructive`, `full_access`). Selecting `non_destructive` or `full_access` is always an explicit user action, never inherited from a legacy setting, and downgrading or disabling MCP automatically resets to `read_only`.
+- Require an explicit confirmation dialog when upgrading to `non_destructive`, explaining that token-holding local clients may execute non-destructive write/config commands in a connected SSH session without per-command FILEX prompts while FILEX still blocks commands classified as `destructive` or `blocked`.
+- Require a shared danger confirmation before `full_access` can be selected. The confirmation names the full-access consequences: any local process or MCP client with the bearer token can run arbitrary non-interactive commands (including destructive operations) in a connected SSH session under that session user's privileges, with no per-command FILEX prompt; those commands may alter or delete remote data, change services, expose readable data, or interrupt access.
+- In `non_destructive`, expose the standard diagnostic tools plus `run_command`, enforced at the Rust boundary via `assistant_exec::classify_assistant_command` to permit `ReadOnly` and `RequiresConfirmation` commands while rejecting `Destructive` and `Blocked` commands.
+- In `full_access`, expose the standard diagnostic tools plus `run_command` permitting all non-`Blocked` commands (`ReadOnly`, `RequiresConfirmation`, `Destructive`). Continue to require an explicit connected SSH session ID and use its current session generation. Bound each command to 2,000 UTF-8 bytes, 32 KiB of combined output and a 15-second timeout; reject blocked control characters, redact output on a best-effort basis, and return the structured exit status.
 - Do not expose `run_command` in read-only mode. Switching back to read-only removes the tool immediately when the saved server configuration restarts.
-- Keep the server loopback-only and bearer-authenticated in both modes. Full-access consent does not relax token authentication, session-generation checks, bounded execution or output redaction.
+- Keep the server loopback-only and bearer-authenticated in all three modes. Elevated access consent does not relax token authentication, session-generation checks, bounded execution or output redaction.
 
 ## Consequences
 

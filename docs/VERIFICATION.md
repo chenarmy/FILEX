@@ -1,5 +1,25 @@
 # FILEX verification evidence
 
+## 2026-12-05 — 3-tier execution policies for built-in AI chat and local MCP server
+
+- Scope: introduced a consistent, independently persisted 3-tier execution policy (`read_only` default, `non_destructive`, `full_access`) for both the built-in AI chat Diagnose mode (`SafeSettings.assistantExecPolicy` / `AssistantExecPolicy`) and the local MCP server (`SafeSettings.mcpAccessMode` / `McpAccessMode`), updating design documentation (`docs/AI_ASSISTANT_DESIGN.md`, `docs/adr/ADR-0033-mcp-terminal-diagnostics.md`, `docs/PRODUCT_DESIGN.md`, `docs/UX_DESIGN.md`, `docs/ROADMAP.md`) before implementation.
+  - **Built-in AI chat (`assistant_exec.rs`, `lib.rs`, `assistantExec.ts`, `assistant.ts`, `AssistantPanel.vue`, `AssistantSettingsPanel.vue`, `SettingsDialog.vue`)**: Rust `execute_assistant_command` enforces the persisted `SettingsService` policy (`ReadOnly`, `NonDestructive` permitting `ReadOnly` + `RequiresConfirmation` while still requiring approval for `Destructive`, `FullAccess` permitting all non-`Blocked` commands; `Blocked` always rejected). Both the AI chat panel and Settings → AI expose the 3-tier selector, require explicit confirmation on upgrades (danger confirmation for `full_access`), persist immediately, record `ASSISTANT_EXEC_POLICY_CHANGED` audit events, annotate auto-executed command cards by policy, and display a persistent amber (`non_destructive`) or rose/red `role="alert"` (`full_access`) warning banner with one-click reset to `read_only`.
+  - **Local MCP server (`mcp_diagnostics.rs`, `SettingsDialog.vue`)**: expanded `McpAccessMode` to `read_only`, `non_destructive`, and `full_access`. `non_destructive` exposes `run_command` while blocking `Destructive` and `Blocked` commands at the Rust boundary; `full_access` permits all non-`Blocked` commands; `read_only` omits `run_command`; disabling MCP automatically resets the edited mode to `read_only`.
+- Artifacts inspected: `test-results/mcp-full-access-warning-light-1440.png`, `test-results/mcp-full-access-warning-dark-1440.png`, and `test-results/mcp-full-access-warning-dark-960x640.png` (all 3 access cards and persistent warning banners render cleanly with clear contrast and zero overflow across dark/light themes and 1440×900 / 960×640 viewports).
+- Scope limits preserved honestly: live SSH remote execution under `non_destructive` / `full_access` against external SSH hosts and live external MCP client interoperability were not exercised in this pass; Rust policy enforcement, schema exposure, settings persistence, and Playwright UI flows were verified via unit and controlled E2E tests.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| ESLint | `pnpm.cmd lint` | Passed (0 warnings) |
+| TypeScript | `pnpm.cmd typecheck` | Passed |
+| Frontend unit tests | `pnpm.cmd test` | Passed, 42 files and 184 tests |
+| Production bundle | `pnpm.cmd build` | Passed (existing Vite >500 kB chunk-size warning retained) |
+| Rust format | `cargo fmt --all -- --check` | Passed |
+| Rust workspace tests | `CARGO_TARGET_DIR=... cargo test --workspace` | Passed, 119 tests (`filex_core`: 28, `filex_credentials`: 3, `filex_desktop_lib`: 65, `filex_local_terminal`: 4, `filex_ssh`: 7, `filex_storage`: 12) |
+| Rust Clippy | `CARGO_TARGET_DIR=... cargo clippy --workspace --all-targets -- -D warnings` | Passed (0 warnings) |
+| Targeted Playwright E2E | `pnpm.cmd exec playwright test e2e/workbench.spec.ts -g "keeps MCP read-only\|supports 3-tier persisted execution policy"` | Passed, 2 tests |
+| Diff hygiene | `git diff --check` | Passed |
+
 ## 2026-12-04 — unified connection status and opt-in MCP execution mode
 
 - Scope: unified the connection tree and session tabs on one live-session state projection (`src/domain/connectionStatus.ts`), stopped reading the persisted profile status as the navigation source, and added a regression Playwright fixture that verifies a connected/disconnected state changes in both surfaces together.

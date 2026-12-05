@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Server,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   TerminalSquare,
   X,
@@ -145,12 +146,16 @@ async function refreshMcpStatus(): Promise<void> {
 
 async function chooseMcpAccessMode(mode: SafeSettings['mcpAccessMode']): Promise<void> {
   if (draft.mcpAccessMode === mode || saving.value) return;
-  if (mode === 'full_access') {
+  const rank = (value: SafeSettings['mcpAccessMode']): number => (
+    value === 'full_access' ? 2 : value === 'non_destructive' ? 1 : 0
+  );
+  if (rank(mode) > rank(draft.mcpAccessMode)) {
+    const isFullAccess = mode === 'full_access';
     const accepted = await ui.confirm({
-      title: t('settings.mcpFullAccessConfirmTitle'),
-      message: t('settings.mcpFullAccessConfirmMessage'),
-      confirmLabel: t('settings.mcpFullAccessConfirmAction'),
-      danger: true,
+      title: t(isFullAccess ? 'settings.mcpFullAccessConfirmTitle' : 'settings.mcpNonDestructiveConfirmTitle'),
+      message: t(isFullAccess ? 'settings.mcpFullAccessConfirmMessage' : 'settings.mcpNonDestructiveConfirmMessage'),
+      confirmLabel: t(isFullAccess ? 'settings.mcpFullAccessConfirmAction' : 'settings.mcpNonDestructiveConfirmAction'),
+      danger: isFullAccess,
     });
     if (!accepted) return;
   }
@@ -237,6 +242,7 @@ const updateProgressLabel = computed(() => {
     : t('settings.updateDownloadProgress', { percent });
 });
 const updateInstallActive = computed(() => updates.installActive);
+const mcpNonDestructive = computed(() => draft.mcpAccessMode === 'non_destructive');
 const mcpFullAccess = computed(() => draft.mcpAccessMode === 'full_access');
 
 const trustImportChangedCount = computed(() => knownHostsPreview.value?.candidates
@@ -343,6 +349,7 @@ function reset(): void {
       });
       break;
     case 'assistant':
+      draft.assistantExecPolicy = defaults.assistantExecPolicy;
       assistantSettingsRef.value?.reset();
       break;
     case 'terminal':
@@ -680,7 +687,12 @@ onMounted(async () => {
         </nav>
 
         <div class="settings-content">
-          <AssistantSettingsPanel v-show="activeSection === 'assistant'" ref="assistantSettingsRef" />
+          <AssistantSettingsPanel
+            v-show="activeSection === 'assistant'"
+            ref="assistantSettingsRef"
+            :exec-policy="draft.assistantExecPolicy"
+            @update:exec-policy="draft.assistantExecPolicy = $event"
+          />
 
           <section v-if="activeSection === 'appearance'">
             <h2>{{ t('settings.appearance') }}</h2>
@@ -765,7 +777,7 @@ onMounted(async () => {
               <div><strong>{{ t('settings.mcpEnabled') }}</strong><small>{{ t('settings.mcpEnabledHelp') }}</small></div>
               <label class="switch"><input v-model="draft.mcpEnabled" type="checkbox" @change="handleMcpEnabledChange"><span /></label>
             </div>
-            <div class="setting-row mcp-access-row" :class="{ 'mcp-full-access-row': mcpFullAccess }">
+            <div class="setting-row mcp-access-row" :class="{ 'mcp-non-destructive-row': mcpNonDestructive, 'mcp-full-access-row': mcpFullAccess }">
               <div>
                 <strong>{{ t('settings.mcpAccessMode') }}</strong>
                 <small>{{ t('settings.mcpAccessModeHelp') }}</small>
@@ -781,6 +793,17 @@ onMounted(async () => {
                 >
                   <ShieldCheck :size="13" />
                   <span><strong>{{ t('settings.mcpAccessReadOnly') }}</strong><small>{{ t('settings.mcpAccessReadOnlyHelp') }}</small></span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  class="mcp-access-option non-destructive"
+                  :class="{ selected: mcpNonDestructive }"
+                  :aria-checked="mcpNonDestructive"
+                  @click="chooseMcpAccessMode('non_destructive')"
+                >
+                  <ShieldAlert :size="13" />
+                  <span><strong>{{ t('settings.mcpAccessNonDestructive') }}</strong><small>{{ t('settings.mcpAccessNonDestructiveHelp') }}</small></span>
                 </button>
                 <button
                   type="button"
@@ -806,8 +829,19 @@ onMounted(async () => {
                 <small v-if="mcpStatus.error" role="alert">{{ mcpStatus.error }}</small>
               </div>
               <div class="mcp-status-pills">
-                <span class="status-pill" :class="mcpStatus.accessMode === 'full_access' ? 'danger' : 'available'">
-                  {{ t(mcpStatus.accessMode === 'full_access' ? 'settings.mcpAccessFullShort' : 'settings.mcpAccessReadOnlyShort') }}
+                <span
+                  class="status-pill"
+                  :class="mcpStatus.accessMode === 'full_access' ? 'danger' : mcpStatus.accessMode === 'non_destructive' ? 'pending' : 'available'"
+                >
+                  {{
+                    t(
+                      mcpStatus.accessMode === 'full_access'
+                        ? 'settings.mcpAccessFullShort'
+                        : mcpStatus.accessMode === 'non_destructive'
+                          ? 'settings.mcpAccessNonDestructiveShort'
+                          : 'settings.mcpAccessReadOnlyShort',
+                    )
+                  }}
                 </span>
                 <span class="status-pill" :class="mcpStatus.running ? 'available' : 'pending'">
                   {{ t(mcpStatus.running ? 'settings.mcpStatusRunning' : 'settings.mcpStatusStopped') }}
@@ -836,6 +870,10 @@ onMounted(async () => {
             <p v-if="mcpFullAccess" class="mcp-full-access-warning" role="alert">
               <AlertTriangle :size="14" aria-hidden="true" />
               <span>{{ t('settings.mcpFullAccessWarning') }}</span>
+            </p>
+            <p v-else-if="mcpNonDestructive" class="mcp-non-destructive-warning" role="status">
+              <ShieldAlert :size="14" aria-hidden="true" />
+              <span>{{ t('settings.mcpNonDestructiveWarning') }}</span>
             </p>
             <p v-else class="settings-license-note">{{ t('settings.mcpReadOnlySecurityNotice') }}</p>
           </section>
