@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.28] - 2026-12-05
+
+### Added
+
+- **AI Chat 3-Tier Persisted Execution Policy / 内置 AI 聊天窗口三档持久化命令执行权限** (`AssistantPanel.vue`, `AssistantSettingsPanel.vue`, `assistant.ts`, `assistant_exec.rs`, `src-tauri/src/lib.rs`): added an independent persisted `assistantExecPolicy` setting (`read_only` default, `non_destructive`, `full_access`) enforced at the Rust `execute_assistant_command` boundary. Upgrading requires explicit confirmation (shared danger dialog for `full_access`) and displays a persistent amber (`non_destructive`) or rose/red `role="alert"` (`full_access`) warning banner in both the AI chat panel and Settings with a one-click action to return to `read_only`.
+- **MCP 3-Tier Access Modes / MCP 三档访问权限** (`SettingsDialog.vue`, `mcp_diagnostics.rs`, `crates/filex-contracts`, ADR-0033): expanded `mcpAccessMode` to `read_only` (default), `non_destructive` (exposes `run_command` for read-only and non-destructive mutations while rejecting `destructive` and `blocked` commands at the Rust boundary), and `full_access` (all non-`blocked` commands), with confirmation on upgrades, persistent tier warnings, and automatic reset to `read_only` when disabling MCP.
+
 ## [0.1.27] - 2026-12-04
 
 ### Added

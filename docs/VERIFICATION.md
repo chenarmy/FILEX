@@ -6,10 +6,15 @@
   - **Built-in AI chat (`assistant_exec.rs`, `lib.rs`, `assistantExec.ts`, `assistant.ts`, `AssistantPanel.vue`, `AssistantSettingsPanel.vue`, `SettingsDialog.vue`)**: Rust `execute_assistant_command` enforces the persisted `SettingsService` policy (`ReadOnly`, `NonDestructive` permitting `ReadOnly` + `RequiresConfirmation` while still requiring approval for `Destructive`, `FullAccess` permitting all non-`Blocked` commands; `Blocked` always rejected). Both the AI chat panel and Settings → AI expose the 3-tier selector, require explicit confirmation on upgrades (danger confirmation for `full_access`), persist immediately, record `ASSISTANT_EXEC_POLICY_CHANGED` audit events, annotate auto-executed command cards by policy, and display a persistent amber (`non_destructive`) or rose/red `role="alert"` (`full_access`) warning banner with one-click reset to `read_only`.
   - **Local MCP server (`mcp_diagnostics.rs`, `SettingsDialog.vue`)**: expanded `McpAccessMode` to `read_only`, `non_destructive`, and `full_access`. `non_destructive` exposes `run_command` while blocking `Destructive` and `Blocked` commands at the Rust boundary; `full_access` permits all non-`Blocked` commands; `read_only` omits `run_command`; disabling MCP automatically resets the edited mode to `read_only`.
 - Artifacts inspected: `test-results/mcp-full-access-warning-light-1440.png`, `test-results/mcp-full-access-warning-dark-1440.png`, and `test-results/mcp-full-access-warning-dark-960x640.png` (all 3 access cards and persistent warning banners render cleanly with clear contrast and zero overflow across dark/light themes and 1440×900 / 960×640 viewports).
-- Scope limits preserved honestly: live SSH remote execution under `non_destructive` / `full_access` against external SSH hosts and live external MCP client interoperability were not exercised in this pass; Rust policy enforcement, schema exposure, settings persistence, and Playwright UI flows were verified via unit and controlled E2E tests.
+- Artifact: `C:\Users\Administrator\.cache\filex-codex-target\release\bundle\nsis\FILEX_0.1.28_x64-setup.exe` (`19,037,675` bytes / `18.16 MiB`, SHA-256 `90A99692FEF27A361B9DCA8564528D56C01EB62C556BE2B3DC8485D4517C94AD`, unsigned local NSIS build using external target cache due to low free space on `I:`).
+- Scope limits preserved honestly: live SSH remote execution under `non_destructive` / `full_access` against external SSH hosts and live external MCP client interoperability were not exercised in this pass; cross-platform signed installers and `latest.json` verification run inside `.github/workflows/release.yml` upon pushing tag `v0.1.28`.
 
 | Check | Command | Result |
 | --- | --- | --- |
+| Version sync | `pnpm.cmd version:check` | Passed (`0.1.28`) |
+| Release notes | `node scripts/release-notes.mjs v0.1.28` | Passed |
+| Rust locked check | `CARGO_TARGET_DIR=... cargo check --workspace --locked` | Passed |
+| Windows NSIS bundle | `CARGO_TARGET_DIR=... pnpm.cmd tauri build --bundles nsis` | Passed (`FILEX_0.1.28_x64-setup.exe`, 18.16 MiB) |
 | ESLint | `pnpm.cmd lint` | Passed (0 warnings) |
 | TypeScript | `pnpm.cmd typecheck` | Passed |
 | Frontend unit tests | `pnpm.cmd test` | Passed, 42 files and 184 tests |
