@@ -10,8 +10,7 @@ import PrivateKeyPassphraseDialog from '@/components/dialogs/PrivateKeyPassphras
 import TransferDialog from '@/components/dialogs/TransferDialog.vue';
 import TunnelDialog from '@/components/dialogs/TunnelDialog.vue';
 import LocalTerminalDialog from '@/components/dialogs/LocalTerminalDialog.vue';
-import RemoteDesktopDialog from '@/components/dialogs/RemoteDesktopDialog.vue';
-import ProtocolsDialog from '@/components/dialogs/ProtocolsDialog.vue';
+import ProtocolConnectDialog from '@/components/dialogs/ProtocolConnectDialog.vue';
 import OverviewDialog from '@/components/dialogs/OverviewDialog.vue';
 import ElevatedAccessDialog from '@/components/dialogs/ElevatedAccessDialog.vue';
 import KeyAndProxyLibraryDialog from '@/components/dialogs/KeyAndProxyLibraryDialog.vue';
@@ -22,6 +21,9 @@ import SettingsDialog from '@/components/settings/SettingsDialog.vue';
 import ToastNotice from '@/components/ui/ToastNotice.vue';
 import { useUpdateScheduling } from '@/composables/useUpdateScheduling';
 import { useConnectionsStore } from '@/stores/connections';
+import { useLocalTerminalsStore } from '@/stores/localTerminals';
+import { useRemoteDesktopStore } from '@/stores/remoteDesktop';
+import { useProtocolsStore } from '@/stores/protocols';
 import { useUiStore } from '@/stores/ui';
 import { useSessionsStore } from '@/stores/sessions';
 import { useRemoteJobsStore } from '@/stores/remoteJobs';
@@ -33,6 +35,9 @@ import { useTerminalLogsStore } from '@/stores/terminalLogs';
 import { useUpdatesStore } from '@/stores/updates';
 
 const connections = useConnectionsStore();
+const localTerminals = useLocalTerminalsStore();
+const remoteDesktop = useRemoteDesktopStore();
+const protocols = useProtocolsStore();
 const ui = useUiStore();
 const sessions = useSessionsStore();
 const remoteJobs = useRemoteJobsStore();
@@ -52,6 +57,8 @@ onMounted(async () => {
   await transfers.initializeEvents();
   await remoteJobs.initializeEvents();
   await connections.load();
+  localTerminals.load();
+  await Promise.all([remoteDesktop.loadProfiles(), protocols.loadAll()]);
   await transfers.load();
   await tunnels.load();
   await remoteJobs.load();
@@ -64,8 +71,7 @@ onMounted(async () => {
   <OverviewDialog v-if="ui.overviewOpen" />
   <QuickConnectDialog v-if="ui.quickConnectOpen" />
   <LocalTerminalDialog v-if="ui.localTerminalDialogOpen" />
-  <RemoteDesktopDialog v-if="ui.remoteDesktopOpen" />
-  <ProtocolsDialog v-if="ui.protocolsOpen" />
+  <ProtocolConnectDialog v-if="ui.protocolConnectTarget" />
   <ElevatedAccessDialog v-if="ui.elevatedAccessSessionId" />
   <KeyAndProxyLibraryDialog v-if="ui.keyProxyLibraryOpen" />
   <AddProfileDialog v-if="ui.addProfileOpen" />

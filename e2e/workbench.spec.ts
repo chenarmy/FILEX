@@ -3978,82 +3978,95 @@ test('pre-checks unknown host-key confirmation while keeping changed host-key co
   await expect(submit).toBeEnabled();
 });
 
-test('exposes X11 forwarding, Remote Desktop (VNC/RDP), and FTPS/Telnet/Serial dialogs cleanly', async ({ page }) => {
+test('exposes unified multi-protocol Add Connection dialog, protocol icons, and sidebar type filters cleanly', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
 
-  // 1. Remote Desktop (VNC / RDP) dialog at 1440x900
-  await page.getByRole('button', { name: '远程桌面（VNC / RDP）' }).click();
-  const rdDialog = page.locator('.rd-dialog');
-  await expect(rdDialog).toBeVisible();
-  await expect(rdDialog.locator('select').first()).toContainText('VNC');
-  await expect(rdDialog.locator('select').first()).toContainText('RDP');
-  const rdBodyBox = await rdDialog.locator('.rd-body').boundingBox();
-  const rdFooterBox = await rdDialog.locator('.dialog-footer').boundingBox();
-  expect(rdBodyBox).not.toBeNull();
-  expect(rdFooterBox).not.toBeNull();
-  expect(rdBodyBox!.height).toBeGreaterThanOrEqual(260);
-  expect(rdFooterBox!.y + rdFooterBox!.height).toBeLessThanOrEqual(900);
-  await page.screenshot({ path: 'test-results/remote-desktop-dialog-1440.png' });
-
-  // Compact viewport check (960x640)
-  await page.setViewportSize({ width: 960, height: 640 });
-  const rdCompactBox = await rdDialog.boundingBox();
-  const rdCompactFooter = await rdDialog.locator('.dialog-footer').boundingBox();
-  expect(rdCompactBox).not.toBeNull();
-  expect(rdCompactFooter).not.toBeNull();
-  expect(rdCompactBox!.height).toBeLessThanOrEqual(640 - 16);
-  expect(rdCompactFooter!.y + rdCompactFooter!.height).toBeLessThanOrEqual(640);
-  await page.screenshot({ path: 'test-results/remote-desktop-dialog-960x640.png' });
-  await page.keyboard.press('Escape');
-  await expect(rdDialog).toBeHidden();
-
-  // 2. FTPS / Telnet / Serial dialog at 1440x900 and 960x640
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole('button', { name: 'FTPS / Telnet / 串口' }).click();
-  const protoDialog = page.locator('.proto-dialog');
-  await expect(protoDialog).toBeVisible();
-  await expect(protoDialog.locator('select').first()).toHaveValue('explicit_tls');
-  const protoBodyBox = await protoDialog.locator('.proto-body').boundingBox();
-  const protoFooterBox = await protoDialog.locator('.dialog-footer').boundingBox();
-  expect(protoBodyBox).not.toBeNull();
-  expect(protoFooterBox).not.toBeNull();
-  expect(protoBodyBox!.height).toBeGreaterThanOrEqual(240);
-  expect(protoFooterBox!.y + protoFooterBox!.height).toBeLessThanOrEqual(900);
-  await page.screenshot({ path: 'test-results/protocols-ftp-dialog-1440.png' });
-
-  await protoDialog.getByRole('tab', { name: 'Telnet' }).click();
-  await expect(protoDialog).toContainText('明文');
-  await page.screenshot({ path: 'test-results/protocols-telnet-dialog-1440.png' });
-
-  await protoDialog.getByRole('tab', { name: '串口' }).click();
-  await expect(protoDialog).toContainText('波特率');
-  await page.screenshot({ path: 'test-results/protocols-serial-dialog-1440.png' });
-
-  await page.setViewportSize({ width: 960, height: 640 });
-  const protoCompactBox = await protoDialog.boundingBox();
-  const protoCompactBody = await protoDialog.locator('.proto-body').boundingBox();
-  const protoCompactFooter = await protoDialog.locator('.dialog-footer').boundingBox();
-  expect(protoCompactBox).not.toBeNull();
-  expect(protoCompactBody).not.toBeNull();
-  expect(protoCompactFooter).not.toBeNull();
-  expect(protoCompactBody!.height).toBeGreaterThanOrEqual(200);
-  expect(protoCompactFooter!.y + protoCompactFooter!.height).toBeLessThanOrEqual(640);
-  await page.screenshot({ path: 'test-results/protocols-serial-dialog-960x640.png' });
-  await page.keyboard.press('Escape');
-  await expect(protoDialog).toBeHidden();
-
-  // 3. SSH profile dialog opt-in X11 forwarding
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole('button', { name: '添加连接' }).click();
+  // 1. Open unified Add Connection dialog and verify all 7 protocol tabs
+  await page.getByRole('button', { name: '添加连接' }).first().click();
   const profileDialog = page.locator('.profile-dialog');
   await expect(profileDialog).toBeVisible();
+
+  // SSH + opt-in X11 forwarding
   const x11Checkbox = profileDialog.getByLabel('启用 X11 转发（按需开启）');
   await expect(x11Checkbox).not.toBeChecked();
   await x11Checkbox.check();
   await expect(profileDialog.getByLabel('本地 X11 DISPLAY（可选）')).toBeVisible();
-  await x11Checkbox.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: 'test-results/profile-x11-dialog-1440.png' });
+  await page.screenshot({ path: 'test-results/unified-add-ssh-1440.png' });
+
+  // VNC tab
+  await profileDialog.getByRole('tab', { name: 'VNC' }).click();
+  await expect(profileDialog.getByRole('spinbutton', { name: '端口' })).toHaveValue('5900');
+  await expect(profileDialog).toContainText('经 SSH 中转');
+  await page.screenshot({ path: 'test-results/unified-add-vnc-1440.png' });
+
+  // RDP tab
+  await profileDialog.getByRole('tab', { name: 'RDP' }).click();
+  await expect(profileDialog.getByRole('spinbutton', { name: '端口' })).toHaveValue('3389');
+  await expect(profileDialog.getByLabel('域（可选）')).toBeVisible();
+
+  // FTPS / FTP tab
+  await profileDialog.getByRole('tab', { name: 'FTPS / FTP' }).click();
+  await expect(profileDialog.getByLabel('加密模式')).toHaveValue('explicit_tls');
+  await expect(profileDialog.getByRole('spinbutton', { name: '端口' })).toHaveValue('21');
+  await page.screenshot({ path: 'test-results/unified-add-ftp-1440.png' });
+
+  // Telnet tab
+  await profileDialog.getByRole('tab', { name: 'Telnet' }).click();
+  await expect(profileDialog).toContainText('明文');
+  await expect(profileDialog.getByRole('spinbutton', { name: '端口' })).toHaveValue('23');
+  await page.screenshot({ path: 'test-results/unified-add-telnet-1440.png' });
+
+  // Serial tab
+  await profileDialog.getByRole('tab', { name: '串口' }).click();
+  await expect(profileDialog).toContainText('波特率');
+  await page.screenshot({ path: 'test-results/unified-add-serial-1440.png' });
+
+  // Local Terminal tab — save a preset and verify it lands in the unified sidebar with icon & filter
+  await profileDialog.getByRole('tab', { name: '本地终端' }).click();
+  await profileDialog.getByLabel('名称').fill('开发机 PowerShell');
+  await profileDialog.getByLabel('Shell').selectOption('windows_power_shell');
+  await profileDialog.getByLabel('起始工作目录（可选）').fill('I:\\FILEX');
+  await page.screenshot({ path: 'test-results/unified-add-local-1440.png' });
+  await profileDialog.getByRole('button', { name: '保存资料' }).click();
+  await expect(profileDialog).toBeHidden();
+
+  // 2. Verify saved Local Terminal appears in the left tree with protocol icon & badge, and type filter works without widening sidebar
+  const sidebar = page.locator('.connections-pane');
+  const sidebarBox = await sidebar.boundingBox();
+  const titleActionsBox = await sidebar.locator('.pane-title-actions').boundingBox();
+  const navModeBox = await sidebar.locator('.nav-mode').boundingBox();
+  expect(sidebarBox).not.toBeNull();
+  expect(titleActionsBox).not.toBeNull();
+  expect(navModeBox).not.toBeNull();
+  expect(titleActionsBox!.x + titleActionsBox!.width).toBeLessThanOrEqual(sidebarBox!.x + sidebarBox!.width + 2);
+  expect(navModeBox!.x + navModeBox!.width).toBeLessThanOrEqual(sidebarBox!.x + sidebarBox!.width + 2);
+
+  const tree = page.locator('.connection-tree');
+  await expect(tree).toContainText('开发机 PowerShell');
+  await expect(tree.locator('.connection-type-icon.kind-local')).toBeVisible();
+
+  const filterBar = page.locator('.connection-type-filters');
+  await filterBar.getByRole('button', { name: /VNC/ }).click();
+  await expect(tree).toContainText('当前筛选类型下暂无连接');
+  await filterBar.getByRole('button', { name: /本地终端/ }).click();
+  await expect(tree).toContainText('开发机 PowerShell');
+  await filterBar.getByRole('button', { name: '全部' }).click();
+  await expect(tree).toContainText('开发机 PowerShell');
+  await page.screenshot({ path: 'test-results/unified-sidebar-filters-1440.png' });
+
+  // Dark theme & compact viewport check (960x640)
+  await page.evaluate(() => document.documentElement.classList.remove('light'));
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.getByRole('button', { name: '添加连接' }).first().click();
+  await expect(profileDialog).toBeVisible();
+  const compactBox = await profileDialog.boundingBox();
+  const compactFooter = await profileDialog.locator('.dialog-footer').boundingBox();
+  expect(compactBox).not.toBeNull();
+  expect(compactFooter).not.toBeNull();
+  expect(compactBox!.width).toBeLessThanOrEqual(960 - 24);
+  expect(compactFooter!.y + compactFooter!.height).toBeLessThanOrEqual(640);
+  await page.screenshot({ path: 'test-results/unified-add-dark-960x640.png' });
   await page.keyboard.press('Escape');
   await expect(profileDialog).toBeHidden();
 });

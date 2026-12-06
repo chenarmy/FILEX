@@ -15,23 +15,30 @@ import {
 } from 'lucide-vue-next';
 import { t } from '@/i18n';
 import { DEFAULT_CONNECTION_GROUP } from '@/stores/connections';
+import type { UnifiedConnectionItem } from '@/domain/unifiedConnections';
 import type { ConnectionProfile } from '@/types/contracts';
 
 export type ConnectionContextTarget =
   | { kind: 'profile'; profile: ConnectionProfile }
+  | { kind: 'unifiedProfile'; item: UnifiedConnectionItem }
   | { kind: 'quickProfile'; profile: ConnectionProfile }
   | { kind: 'group'; group: string; count: number; collapsed: boolean }
   | { kind: 'empty' };
 
 export type ConnectionContextAction =
   | { type: 'open'; profile: ConnectionProfile }
+  | { type: 'openUnified'; item: UnifiedConnectionItem }
   | { type: 'newProfile'; group?: string }
   | { type: 'edit'; profile: ConnectionProfile }
+  | { type: 'editUnified'; item: UnifiedConnectionItem }
   | { type: 'duplicate'; profile: ConnectionProfile }
   | { type: 'toggleFavorite'; profile: ConnectionProfile }
+  | { type: 'toggleFavoriteUnified'; item: UnifiedConnectionItem }
   | { type: 'moveToGroup'; profile: ConnectionProfile; group: string }
+  | { type: 'moveUnifiedToGroup'; item: UnifiedConnectionItem; group: string }
   | { type: 'newGroupAndMove'; profile: ConnectionProfile }
   | { type: 'deleteProfile'; profile: ConnectionProfile }
+  | { type: 'deleteUnified'; item: UnifiedConnectionItem }
   | { type: 'createGroup' }
   | { type: 'renameGroup'; group: string }
   | { type: 'deleteGroup'; group: string; count: number }
@@ -234,6 +241,55 @@ onBeforeUnmount(() => {
           <div class="file-context-separator" role="separator" />
           <button type="button" role="menuitem" @click="run({ type: 'newGroupAndMove', profile: target.profile })">
             <FolderPlus :size="13" /><span>{{ t('nav.groupNewAndMove') }}</span>
+          </button>
+        </div>
+      </template>
+
+      <template v-else-if="target.kind === 'unifiedProfile'">
+        <button type="button" role="menuitem" :disabled="busy" @click="run({ type: 'openUnified', item: target.item })">
+          <Play :size="13" /><span>{{ t('nav.contextOpen') }}</span>
+        </button>
+        <button type="button" role="menuitem" :disabled="busy" @click="run({ type: 'editUnified', item: target.item })">
+          <Edit3 :size="13" /><span>{{ t('nav.contextEdit') }}</span>
+        </button>
+        <button type="button" role="menuitem" :disabled="busy" @click="run({ type: 'toggleFavoriteUnified', item: target.item })">
+          <Star :size="13" :class="target.item.favorite ? 'favorite' : ''" />
+          <span>{{ target.item.favorite ? t('profile.removeFavorite', { name: target.item.name }).replace(` (${target.item.name})`, '') : t('profile.addFavorite', { name: target.item.name }).replace(` (${target.item.name})`, '') }}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          data-submenu="moveToGroup"
+          aria-haspopup="menu"
+          :aria-expanded="moveSubmenuOpen"
+          :disabled="busy"
+          @mouseenter="openMoveSubmenu($event.currentTarget, false)"
+          @click="openMoveSubmenu($event.currentTarget, true)"
+        >
+          <FolderInput :size="13" /><span>{{ t('nav.contextMoveToGroup') }}</span><ChevronRight :size="12" />
+        </button>
+        <div class="file-context-separator" role="separator" />
+        <button type="button" role="menuitem" class="danger" :disabled="busy" @click="run({ type: 'deleteUnified', item: target.item })">
+          <Trash2 :size="13" /><span>{{ t('nav.contextDelete') }}</span>
+        </button>
+
+        <div
+          v-if="moveSubmenuOpen"
+          class="file-context-submenu"
+          :class="{ left: submenuOnLeft }"
+          role="menu"
+          :style="{ top: `${submenuTop}px` }"
+        >
+          <button
+            v-for="groupName in groups"
+            :key="groupName"
+            type="button"
+            role="menuitemradio"
+            :aria-checked="target.item.group === groupName"
+            @click="run({ type: 'moveUnifiedToGroup', item: target.item, group: groupName })"
+          >
+            <span class="truncate">{{ groupName }}</span>
+            <Check v-if="target.item.group === groupName" :size="13" class="menu-check-icon" />
           </button>
         </div>
       </template>

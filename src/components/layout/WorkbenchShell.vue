@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Activity,
   Bot,
-  Cable,
   CircleAlert,
   Command,
   Copy,
@@ -14,7 +13,6 @@ import {
   ListChecks,
   Maximize2,
   Minus,
-  Monitor,
   Plus,
   Search,
   Settings,
@@ -137,8 +135,7 @@ function canOpenCommandHistoryViaAltLongPress(): boolean {
     || ui.addProfileOpen
     || ui.quickConnectOpen
     || ui.localTerminalDialogOpen
-    || ui.remoteDesktopOpen
-    || ui.protocolsOpen
+    || Boolean(ui.protocolConnectTarget)
     || ui.keyProxyLibraryOpen
     || ui.sshImportOpen
     || ui.transferDialog
@@ -338,11 +335,11 @@ function runCommand(commandId: CommandPaletteCommandId): void {
     return;
   }
   if (commandId === 'openRemoteDesktop') {
-    ui.openRemoteDesktop();
+    ui.openAddProfile(undefined, 'vnc');
     return;
   }
   if (commandId === 'openProtocols') {
-    ui.openProtocols();
+    ui.openAddProfile(undefined, 'ftp');
     return;
   }
   if (commandId === 'openKeyProxyLibrary') {
@@ -513,8 +510,7 @@ function handleShortcut(event: KeyboardEvent): void {
     || ui.commandHistoryOpen
     || ui.quickConnectOpen
     || ui.localTerminalDialogOpen
-    || ui.remoteDesktopOpen
-    || ui.protocolsOpen
+    || Boolean(ui.protocolConnectTarget)
     || ui.keyProxyLibraryOpen
     || ui.sshImportOpen
     || ui.transferDialog
@@ -652,28 +648,6 @@ onBeforeUnmount(() => {
           @click="ui.openLocalTerminalDialog"
         >
           <Terminal :size="15" />
-        </button>
-        <button
-          type="button"
-          class="icon-button"
-          :class="{ active: ui.remoteDesktopOpen }"
-          :aria-pressed="ui.remoteDesktopOpen"
-          :aria-label="t('remoteDesktop.dialogTitle')"
-          :title="t('remoteDesktop.dialogTitle')"
-          @click="ui.openRemoteDesktop"
-        >
-          <Monitor :size="15" />
-        </button>
-        <button
-          type="button"
-          class="icon-button"
-          :class="{ active: ui.protocolsOpen }"
-          :aria-pressed="ui.protocolsOpen"
-          :aria-label="t('protocols.dialogTitle')"
-          :title="t('protocols.dialogTitle')"
-          @click="ui.openProtocols"
-        >
-          <Cable :size="15" />
         </button>
         <span class="toolbar-divider" />
         <button

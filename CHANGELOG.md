@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.1.31] - 2026-12-06
+
+### Added
+
+- **Unified Multi-Protocol Add/Edit Connection Dialog, Sidebar Type Filters & Protocol Icons / 统一多协议连接入口、按类型筛选与协议图标** (`AddProfileDialog.vue`, `ConnectionsPane.vue`, `ConnectionContextMenu.vue`, `ProtocolConnectDialog.vue`, `unifiedConnections.ts`, `localTerminals.ts`, `App.vue`, `WorkbenchShell.vue`):
+  - Consolidated `SSH`, `VNC`, `RDP`, `FTPS / FTP`, `Telnet`, `Serial`, and saved `Local Terminal` presets into the single unified **Add / Edit Connection Profile** dialog with a pinned 4-column protocol selector bar, protocol-specific form fields/defaults, and clean `640px` spacing.
+  - Unified all connection types into the left connection tree with color-coded `22×22` protocol icons, protocol badges, wrapping compact connection-type filter chips (`All`, `SSH`, `VNC`, `RDP`, `FTPS / FTP`, `Telnet`, `Serial`, `Local`), favorites, search, right-click actions, and a dedicated `ProtocolConnectDialog.vue` for VNC/RDP/FTPS TLS fingerprint verification & credential entry.
+  - Retired the two redundant standalone management modals (`RemoteDesktopDialog.vue`, `ProtocolsDialog.vue`) while preserving separate typed backend storage tables and protocol security boundaries.
+
 ## [0.1.30] - 2026-12-06
 
 ### Fixed

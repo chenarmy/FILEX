@@ -14,6 +14,8 @@ export type SettingsSection =
   | 'shortcuts';
 
 export type KeyProxyLibraryTab = 'keys' | 'proxies';
+export type ConnectionFormProtocol = 'ssh' | 'vnc' | 'rdp' | 'ftp' | 'telnet' | 'serial' | 'local';
+export type ProtocolConnectKind = 'vnc' | 'rdp' | 'ftp';
 
 export const useUiStore = defineStore('ui', () => {
   const settingsOpen = ref(false);
@@ -21,13 +23,14 @@ export const useUiStore = defineStore('ui', () => {
   const quickConnectOpen = ref(false);
   const quickConnectPrefill = ref<{ host: string; port: number; username?: string } | null>(null);
   const localTerminalDialogOpen = ref(false);
-  const remoteDesktopOpen = ref(false);
-  const protocolsOpen = ref(false);
+  const protocolConnectTarget = ref<{ kind: ProtocolConnectKind; profileId: string } | null>(null);
   const elevatedAccessSessionId = ref<string | null>(null);
   const keyProxyLibraryOpen = ref(false);
   const keyProxyLibraryTab = ref<KeyProxyLibraryTab>('keys');
   const addProfileOpen = ref(false);
   const editingProfileId = ref<string | null>(null);
+  const editingProfileProtocol = ref<ConnectionFormProtocol>('ssh');
+  const defaultProfileProtocol = ref<ConnectionFormProtocol>('ssh');
   const defaultProfileGroup = ref<string | null>(null);
   const sshImportOpen = ref(false);
   const transferDialog = ref<{
@@ -151,20 +154,12 @@ export const useUiStore = defineStore('ui', () => {
     localTerminalDialogOpen.value = false;
   }
 
-  function openRemoteDesktop(): void {
-    remoteDesktopOpen.value = true;
+  function openProtocolConnect(kind: ProtocolConnectKind, profileId: string): void {
+    protocolConnectTarget.value = { kind, profileId };
   }
 
-  function closeRemoteDesktop(): void {
-    remoteDesktopOpen.value = false;
-  }
-
-  function openProtocols(): void {
-    protocolsOpen.value = true;
-  }
-
-  function closeProtocols(): void {
-    protocolsOpen.value = false;
+  function closeProtocolConnect(): void {
+    protocolConnectTarget.value = null;
   }
 
   function openKeyProxyLibrary(tab: KeyProxyLibraryTab = 'keys'): void {
@@ -184,14 +179,18 @@ export const useUiStore = defineStore('ui', () => {
     overviewOpen.value = false;
   }
 
-  function openAddProfile(defaultGroup?: string): void {
+  function openAddProfile(defaultGroup?: string, protocol: ConnectionFormProtocol = 'ssh'): void {
     editingProfileId.value = null;
+    editingProfileProtocol.value = protocol;
+    defaultProfileProtocol.value = protocol;
     defaultProfileGroup.value = defaultGroup ?? null;
     addProfileOpen.value = true;
   }
 
-  function openEditProfile(id: string): void {
+  function openEditProfile(id: string, protocol: ConnectionFormProtocol = 'ssh'): void {
     editingProfileId.value = id;
+    editingProfileProtocol.value = protocol;
+    defaultProfileProtocol.value = protocol;
     defaultProfileGroup.value = null;
     addProfileOpen.value = true;
   }
@@ -199,6 +198,8 @@ export const useUiStore = defineStore('ui', () => {
   function closeAddProfile(): void {
     addProfileOpen.value = false;
     editingProfileId.value = null;
+    editingProfileProtocol.value = 'ssh';
+    defaultProfileProtocol.value = 'ssh';
     defaultProfileGroup.value = null;
   }
 
@@ -298,6 +299,8 @@ export const useUiStore = defineStore('ui', () => {
     keyProxyLibraryTab,
     addProfileOpen,
     editingProfileId,
+    editingProfileProtocol,
+    defaultProfileProtocol,
     defaultProfileGroup,
     sshImportOpen,
     transferDialog,
@@ -335,12 +338,9 @@ export const useUiStore = defineStore('ui', () => {
     quickConnectPrefill,
     openLocalTerminalDialog,
     closeLocalTerminalDialog,
-    remoteDesktopOpen,
-    openRemoteDesktop,
-    closeRemoteDesktop,
-    protocolsOpen,
-    openProtocols,
-    closeProtocols,
+    protocolConnectTarget,
+    openProtocolConnect,
+    closeProtocolConnect,
     openKeyProxyLibrary,
     closeKeyProxyLibrary,
     openOverview,

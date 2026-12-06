@@ -4406,11 +4406,16 @@
 }
 
 .profile-dialog {
-  width: min(580px, calc(100vw - 32px));
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(88vh, 780px);
 }
 
 .profile-dialog .dialog-body {
-  padding: 16px 20px;
+  padding: 16px 22px 18px;
+}
+
+.profile-dialog .form-grid {
+  gap: 14px 16px;
 }
 
 .dialog-note {

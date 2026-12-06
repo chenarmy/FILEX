@@ -356,6 +356,9 @@ Status: **implemented slice** (2026-12-06; `ADR-0038`; verification evidence in 
 - **Phase 8B — Telnet** (`crates/filex-telnet`): independent `SessionKind::Telnet` RFC 854 terminal transport (NAWS, TTYPE, outbound proxy support), explicit unencrypted warning, and xterm.js rendering.
 - **Phase 8C — Serial** (`crates/filex-serial`): independent `SessionKind::Serial` port enumeration and terminal transport (baud/data/stop/parity/flow control, `serialport` without `libudev` system dependency), deterministic port release on close/exit, and xterm.js rendering.
 
+- **Unified multi-protocol connection UX (2026-12-06)**:
+  - Consolidated `SSH`, `VNC`, `RDP`, `FTPS / FTP`, `Telnet`, `Serial`, and saved `Local Terminal` presets into the single `AddProfileDialog.vue` protocol selector and unified left `ConnectionsPane.vue` tree (with color-coded protocol icons, protocol-type filter chips, grouping, favorites, search, context actions, and dedicated `ProtocolConnectDialog.vue` TLS/credential verification on connect), retiring the two separate management modals while keeping all backend tables and protocol boundaries strictly typed and isolated.
+
 ## Deferred product tracks
 
 Cloud sync, team collaboration, batch command broadcasting, plugins, and commercial network acceleration remain excluded and require separate product/design/security approval before entering scope.

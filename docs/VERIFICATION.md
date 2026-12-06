@@ -1,5 +1,27 @@
 # FILEX verification evidence
 
+## 2026-12-06 — Unified multi-protocol Add/Edit Connection dialog, sidebar type filters, and protocol icons (v0.1.31)
+
+- Scope: consolidated `SSH`, `VNC`, `RDP`, `FTPS / FTP`, `Telnet`, `Serial`, and saved `Local Terminal` presets (`src/stores/localTerminals.ts`) into the single unified `AddProfileDialog.vue` (with a pinned 4-column protocol selector bar, `640px` dialog width, `14px 16px` form grid spacing, and scoped `:hover:not(:disabled):not(.active)` pill highlight), unified all connection types in `ConnectionsPane.vue` (`src/domain/unifiedConnections.ts`, `ConnectionContextMenu.vue`) with `22×22` color-coded protocol icons, protocol badges, wrapping connection-type filter chips (`All`, `SSH`, `VNC`, `RDP`, `FTPS / FTP`, `Telnet`, `Serial`, `Local`), and `ProtocolConnectDialog.vue` for VNC/RDP/FTPS TLS verification & password entry; retired redundant `RemoteDesktopDialog.vue` and `ProtocolsDialog.vue`; updated `docs/PRODUCT_DESIGN.md`, `docs/ROADMAP.md`, and `CHANGELOG.md`; synchronized workspace manifests and `Cargo.lock` to `0.1.31` and built the local Windows NSIS installer.
+- Artifacts inspected: `test-results/unified-add-ssh-1440.png`, `test-results/unified-add-vnc-1440.png`, `test-results/unified-add-ftp-1440.png`, `test-results/unified-add-telnet-1440.png`, `test-results/unified-add-serial-1440.png`, `test-results/unified-add-local-1440.png`, `test-results/unified-sidebar-filters-1440.png`, and `test-results/unified-add-dark-960x640.png` (pinned protocol selector bar, clean form margins, visible footers, zero sidebar horizontal overflow, crisp protocol icons and wrapping filter chips across `1440×900` and `960×640`).
+- Artifact: `C:\Users\Administrator\.cache\filex-codex-target\release\bundle\nsis\FILEX_0.1.31_x64-setup.exe` (`19,593,113` bytes / `18.69 MiB`, SHA-256 `3FA846C11C7AD6269A8D481773B3CB93B95D46CFDE590C8E9ACC214C7457DE6A`, unsigned local NSIS build using external target cache).
+- Scope limits preserved honestly: cross-platform signed installers and `latest.json` verification run inside `.github/workflows/release.yml` upon pushing tag `v0.1.31`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Version sync | `pnpm.cmd version:check` | Passed (`0.1.31`) |
+| Release notes | `node scripts/release-notes.mjs v0.1.31` | Passed |
+| Windows NSIS bundle | `CARGO_TARGET_DIR=... pnpm.cmd tauri build --bundles nsis -- --offline` | Passed (`FILEX_0.1.31_x64-setup.exe`, 18.69 MiB) |
+| TypeScript | `pnpm.cmd typecheck` | Passed (0 errors) |
+| ESLint | `pnpm.cmd lint` | Passed (0 warnings) |
+| Frontend unit tests | `pnpm.cmd test` | Passed, 43 files and 188 tests (`tests/multiProtocolAndForwarding.test.ts`: 4 tests) |
+| Rust format | `cargo fmt --all -- --check` | Passed |
+| Rust locked check | `cargo check --workspace --locked --offline` | Passed |
+| Rust workspace tests | `cargo test --workspace --locked --offline` | Passed, 137 tests |
+| Rust Clippy | `cargo clippy --workspace --all-targets --offline -- -D warnings` | Passed (0 warnings) |
+| Targeted Playwright E2E | `pnpm.cmd exec playwright test e2e/workbench.spec.ts -g "exposes unified multi-protocol\|creates and restores a safe connection profile\|local terminal"` | Passed, 4 tests (including sidebar width and compact 960×640 bounds) |
+| Diff hygiene | `git diff --check` | Passed |
+
 ## 2026-12-06 — Dialog layout, spacing, and HSL theme-token fixes (v0.1.30)
 
 - Scope: fixed CSS Grid row definitions (`grid-template-rows`), outer body padding, independent column scrolling, `dialog-footer` action bars, responsive narrow-viewport (`<= 760px`) stacking, and unwrapped HSL color tokens (`hsl(var(--...))`) across `RemoteDesktopDialog.vue`, `ProtocolsDialog.vue`, `RemoteDesktopWorkspace.vue`, and `FtpWorkspace.vue`; added dedicated `protocols.emptyList` copy (`en-US.ts`, `zh-CN.ts`), full-width VNC username alignment, cleaner X11 checkbox alignment in `AddProfileDialog.vue`, and fixed the `TunnelDialog.vue` submit-button guard for `http_connect` rules. Synchronized workspace manifests and `Cargo.lock` to `0.1.30`, updated `CHANGELOG.md`, and built the local Windows NSIS installer.
