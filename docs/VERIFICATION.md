@@ -1,5 +1,27 @@
 # FILEX verification evidence
 
+## 2026-12-06 — Dialog layout, spacing, and HSL theme-token fixes (v0.1.30)
+
+- Scope: fixed CSS Grid row definitions (`grid-template-rows`), outer body padding, independent column scrolling, `dialog-footer` action bars, responsive narrow-viewport (`<= 760px`) stacking, and unwrapped HSL color tokens (`hsl(var(--...))`) across `RemoteDesktopDialog.vue`, `ProtocolsDialog.vue`, `RemoteDesktopWorkspace.vue`, and `FtpWorkspace.vue`; added dedicated `protocols.emptyList` copy (`en-US.ts`, `zh-CN.ts`), full-width VNC username alignment, cleaner X11 checkbox alignment in `AddProfileDialog.vue`, and fixed the `TunnelDialog.vue` submit-button guard for `http_connect` rules. Synchronized workspace manifests and `Cargo.lock` to `0.1.30`, updated `CHANGELOG.md`, and built the local Windows NSIS installer.
+- Artifacts inspected: `test-results/remote-desktop-dialog-1440.png`, `test-results/remote-desktop-dialog-960x640.png`, `test-results/protocols-ftp-dialog-1440.png`, `test-results/protocols-telnet-dialog-1440.png`, `test-results/protocols-serial-dialog-1440.png`, `test-results/protocols-serial-dialog-960x640.png`, and `test-results/profile-x11-dialog-1440.png` (all dialogs render unclipped with balanced margins and visible footers across `1440×900` and `960×640`).
+- Artifact: `C:\Users\Administrator\.cache\filex-codex-target\release\bundle\nsis\FILEX_0.1.30_x64-setup.exe` (`19,591,201` bytes / `18.68 MiB`, SHA-256 `5E93E8575707D4E81A17A6801E3940E05B599459D365E4995DF4867E33FEE7A5`, unsigned local NSIS build using external target cache).
+- Scope limits preserved honestly: cross-platform signed installers and `latest.json` verification run inside `.github/workflows/release.yml` upon pushing tag `v0.1.30`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Version sync | `pnpm.cmd version:check` | Passed (`0.1.30`) |
+| Release notes | `node scripts/release-notes.mjs v0.1.30` | Passed |
+| Windows NSIS bundle | `CARGO_TARGET_DIR=... pnpm.cmd tauri build --bundles nsis -- --offline` | Passed (`FILEX_0.1.30_x64-setup.exe`, 18.68 MiB) |
+| TypeScript | `pnpm.cmd typecheck` | Passed (0 errors) |
+| ESLint | `pnpm.cmd lint` | Passed (0 warnings) |
+| Frontend unit tests | `pnpm.cmd test` | Passed, 43 files and 187 tests |
+| Rust format | `cargo fmt --all -- --check` | Passed |
+| Rust locked check | `cargo check --workspace --locked --offline` | Passed |
+| Rust workspace tests | `cargo test --workspace --locked --offline` | Passed, 137 tests |
+| Rust Clippy | `cargo clippy --workspace --all-targets --offline -- -D warnings` | Passed (0 warnings) |
+| Targeted Playwright E2E | `pnpm.cmd exec playwright test e2e/workbench.spec.ts -g "exposes X11 forwarding"` | Passed, 1 test (1440×900 + 960×640 geometry assertions) |
+| Diff hygiene | `git diff --check` | Passed |
+
 ## 2026-12-06 — Phase 7 (HTTP CONNECT, X11, unified trust ledger, VNC & RDP tabs) and Phase 8 (FTPS/FTP, Telnet, Serial) (v0.1.29)
 
 - Scope: documented design decisions in `docs/PRODUCT_DESIGN.md`, `docs/ROADMAP.md`, and ADRs `ADR-0035` through `ADR-0038`, implemented the approved Phase 7 & Phase 8 vertical slices across 6 new pure-Rust workspace crates (zero new external crate dependencies beyond existing `Cargo.lock`) plus Tauri runtime commands and Vue workbench surfaces, synchronized workspace manifests and `Cargo.lock` to `0.1.29`, and updated `CHANGELOG.md`:

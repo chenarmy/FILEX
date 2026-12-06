@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.1.30] - 2026-12-06
+
+### Fixed
+
+- **Remote Desktop & Non-SSH Protocol Dialog Layouts / 远程桌面与多协议弹窗布局修复** (`RemoteDesktopDialog.vue`, `ProtocolsDialog.vue`, `AddProfileDialog.vue`, `TunnelDialog.vue`, `RemoteDesktopWorkspace.vue`, `FtpWorkspace.vue`, `en-US.ts`, `zh-CN.ts`):
+  - Fixed CSS Grid row definitions (`grid-template-rows`) in `ProtocolsDialog.vue` and `RemoteDesktopDialog.vue` so the dialog body is never crushed or clipped by the shared `.dialog` 3-row template, adding standard `dialog-footer` action bars, `16px 20px` body padding, independent pane scrolling, stable tab heights, and responsive narrow-viewport (`<= 760px`) stacking.
+  - Wrapped all semantic color tokens (`--border`, `--card`, `--muted`, `--muted-foreground`, `--primary`, `--accent`, `--destructive`, `--success`) in `hsl(...)` across `RemoteDesktopDialog.vue`, `ProtocolsDialog.vue`, `RemoteDesktopWorkspace.vue`, and `FtpWorkspace.vue` so dark and light themes render consistently.
+  - Added dedicated `protocols.emptyList` copy, full-width VNC username alignment, cleaner X11 checkbox baseline alignment in `AddProfileDialog.vue`, and fixed the `TunnelDialog.vue` submit-button disabled check for `http_connect` rules.
+
 ## [0.1.29] - 2026-12-06
 
 ### Added

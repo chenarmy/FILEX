@@ -242,7 +242,7 @@ function close(): void {
         </aside>
 
         <div class="rd-form-col">
-          <form class="form-grid" @submit.prevent="saveProfile">
+          <form id="rd-profile-form" class="form-grid rd-form-grid" @submit.prevent="saveProfile">
             <label class="field">
               <span>{{ t('profile.name') }}</span>
               <input v-model="form.name" required autocomplete="off">
@@ -262,7 +262,7 @@ function close(): void {
               <span>{{ t('profile.port') }}</span>
               <input v-model.number="form.port" type="number" min="1" max="65535" required>
             </label>
-            <label class="field">
+            <label class="field" :class="{ full: form.protocol !== 'rdp' }">
               <span>{{ t('profile.username') }}</span>
               <input v-model="form.username" autocomplete="off">
             </label>
@@ -292,9 +292,6 @@ function close(): void {
               <input v-model="form.clipboardSync" type="checkbox">
               <span>{{ t('remoteDesktop.enableClipboardSync') }}</span>
             </label>
-            <div class="field full rd-form-actions">
-              <button type="submit" class="button primary" :disabled="remoteDesktop.loading">{{ t('profile.save') }}</button>
-            </div>
           </form>
 
           <section v-if="probeResult" class="rd-verify-card">
@@ -310,30 +307,32 @@ function close(): void {
               <div v-if="isChangedCert && probeResult.previousFingerprintSha256" class="warning-text" role="alert">
                 {{ t('remoteDesktop.certChangedWarning', { previous: probeResult.previousFingerprintSha256 }) }}
               </div>
-              <label v-if="needsTrustDecision" class="checkbox-field">
+              <label v-if="needsTrustDecision" class="rd-checkbox-row">
                 <input v-model="trustAccepted" type="checkbox">
                 <span>{{ t(isChangedCert ? 'remoteDesktop.confirmChangedCert' : 'remoteDesktop.confirmFirstCert') }}</span>
               </label>
             </div>
-            <label v-if="probeResult.requiresInsecureConfirmation" class="checkbox-field warning-text">
+            <label v-if="probeResult.requiresInsecureConfirmation" class="rd-checkbox-row warning-text">
               <input v-model="insecureAccepted" type="checkbox">
               <span>{{ t('remoteDesktop.confirmInsecureDirect') }}</span>
             </label>
             <div v-if="probeResult.requiresPassword" class="rd-password-box">
-              <input v-model="connectPassword" type="password" :placeholder="t('password.placeholder')" autocomplete="current-password">
-              <label class="checkbox-field">
+              <input v-model="connectPassword" class="rd-input" type="password" :placeholder="t('password.placeholder')" autocomplete="current-password">
+              <label class="rd-checkbox-row">
                 <input v-model="savePassword" type="checkbox">
                 <span>{{ t('password.save') }}</span>
               </label>
             </div>
-            <button
-              type="button"
-              class="button primary"
-              :disabled="remoteDesktop.loading || (needsTrustDecision && !trustAccepted) || (probeResult.requiresInsecureConfirmation && !insecureAccepted)"
-              @click="confirmAndConnect"
-            >
-              {{ t('remoteDesktop.openTab') }}
-            </button>
+            <div class="rd-verify-actions">
+              <button
+                type="button"
+                class="button primary"
+                :disabled="remoteDesktop.loading || (needsTrustDecision && !trustAccepted) || (probeResult.requiresInsecureConfirmation && !insecureAccepted)"
+                @click="confirmAndConnect"
+              >
+                {{ t('remoteDesktop.openTab') }}
+              </button>
+            </div>
           </section>
 
           <p v-if="remoteDesktop.lastError" class="form-error" role="alert">
@@ -341,38 +340,65 @@ function close(): void {
           </p>
         </div>
       </div>
+
+      <footer class="dialog-footer">
+        <button type="button" class="button" @click="close">{{ t('profile.cancel') }}</button>
+        <button type="submit" form="rd-profile-form" class="button primary" :disabled="remoteDesktop.loading">
+          {{ t('profile.save') }}
+        </button>
+      </footer>
     </div>
   </div>
 </template>
 
 <style scoped>
 .rd-dialog {
-  width: min(820px, 92vw);
-  max-height: 85vh;
+  width: min(860px, calc(100vw - 32px));
+  max-height: min(86vh, 720px);
+  grid-template-rows: 46px minmax(0, 1fr) 52px;
 }
 .rd-body {
   display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 12px;
-  min-height: 420px;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 18px;
+  padding: 16px 20px;
+  min-height: 0;
+  overflow: hidden;
 }
 .rd-list {
-  border-right: 1px solid var(--border);
-  padding: 2px 12px 2px 4px;
+  border-right: 1px solid hsl(var(--border));
+  padding-right: 16px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  overflow: auto;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.rd-form-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.rd-form-grid {
+  margin-top: 0;
 }
 .rd-checkbox-row {
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 8px;
+  font-size: 0.8571rem;
+  color: hsl(var(--foreground));
   cursor: pointer;
 }
 .rd-checkbox-row input[type='checkbox'] {
-  width: auto;
+  width: 15px;
+  height: 15px;
+  min-height: 15px;
   flex: 0 0 auto;
   margin: 0;
 }
@@ -380,83 +406,122 @@ function close(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  gap: 8px;
+  padding-bottom: 4px;
+  font-size: 0.8125rem;
+  color: hsl(var(--foreground));
 }
 .rd-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 4px;
-  border: 1px solid transparent;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-card);
+  border: 1px solid hsl(var(--border-subtle));
+  background: hsl(var(--surface-inset));
   cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease-arco), border-color var(--duration-micro) var(--ease-arco);
 }
 .rd-item:hover {
-  background: var(--accent);
+  background: hsl(var(--accent));
 }
 .rd-item.active {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-  border-color: var(--primary);
+  background: hsl(var(--primary) / 0.14);
+  border-color: hsl(var(--primary));
 }
 .rd-item-info {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 .rd-item-info strong {
-  font-size: 12px;
+  font-size: 0.8571rem;
+  color: hsl(var(--foreground));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .rd-item-info small {
-  font-size: 10px;
-  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .rd-item-actions {
   display: flex;
+  flex: 0 0 auto;
   gap: 2px;
 }
-.rd-form-col {
+.rd-verify-card {
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+  background: hsl(var(--surface-inset));
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow: auto;
-}
-.rd-form-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-.rd-verify-card {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 10px;
-  background: var(--muted);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 .rd-verify-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 0.8571rem;
+  color: hsl(var(--foreground));
 }
 .rd-cert-meta {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 11px;
+  gap: 6px;
+  font-size: 0.7857rem;
+  color: hsl(var(--text-secondary, var(--muted-foreground)));
 }
 .rd-cert-meta code {
   display: block;
+  margin-top: 2px;
   font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: hsl(var(--foreground));
   word-break: break-all;
 }
 .rd-password-box {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+}
+.rd-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.2857rem;
+  min-height: 30px;
+  padding: 0 10px;
+  color: hsl(var(--foreground));
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--input));
+  border-radius: var(--radius);
+  font-size: 0.8571rem;
+}
+.rd-verify-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 760px) {
+  .rd-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .rd-list {
+    border-right: 0;
+    border-bottom: 1px solid hsl(var(--border));
+    padding-right: 0;
+    padding-bottom: 12px;
+    max-height: 150px;
+  }
+  .rd-form-col {
+    overflow: visible;
+    padding-right: 0;
+  }
 }
 </style>

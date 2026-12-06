@@ -1981,6 +1981,7 @@ export const enUS: Record<MessageKey, string> = {
   'remoteDesktop.disconnectedBanner': 'Remote desktop session ended ({reason}).',
   'remoteDesktop.invalidResolution': 'Resolution must be between 320×240 and 4096×4096.',
   'protocols.dialogTitle': 'FTPS / Telnet / Serial',
+  'protocols.emptyList': 'No saved connections yet.',
   'protocols.serialTab': 'Serial',
   'protocols.ftpWorkspaceTitle': 'FTP / FTPS File Workspace',
   'protocols.ftpSecurity': 'Security Mode',

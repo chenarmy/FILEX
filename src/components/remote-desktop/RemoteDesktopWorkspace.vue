@@ -266,16 +266,16 @@ async function disconnect(): Promise<void> {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--bg-canvas, #0d1016);
+  background: hsl(var(--background));
 }
 .rd-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--card);
+  padding: 6px 12px;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
   flex-wrap: wrap;
 }
 .rd-toolbar-group {
@@ -289,8 +289,8 @@ async function disconnect(): Promise<void> {
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
-  color: var(--primary);
+  background: hsl(var(--primary) / 0.18);
+  color: hsl(var(--primary));
 }
 .rd-title {
   font-size: 12px;
@@ -300,7 +300,7 @@ async function disconnect(): Promise<void> {
 }
 .rd-meta {
   font-size: 11px;
-  color: var(--muted-foreground);
+  color: hsl(var(--muted-foreground));
   font-family: var(--font-mono);
 }
 .rd-trust-pill,
@@ -311,23 +311,27 @@ async function disconnect(): Promise<void> {
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 3px;
-  background: var(--muted);
-  color: var(--muted-foreground);
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
 }
 .rd-capture-pill {
-  color: var(--primary);
+  color: hsl(var(--primary));
 }
 .rd-scale-select {
   height: 24px;
   font-size: 11px;
   padding: 0 6px;
+  color: hsl(var(--foreground));
+  background: hsl(var(--surface-inset));
+  border: 1px solid hsl(var(--input));
+  border-radius: var(--radius);
 }
 .rd-clipboard-bar {
   display: flex;
   gap: 6px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--muted);
+  padding: 6px 12px;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--muted));
 }
 .rd-clipboard-bar input {
   flex: 1;
@@ -340,7 +344,7 @@ async function disconnect(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0a0c10;
+  background: hsl(var(--terminal-bg));
 }
 .rd-canvas {
   display: block;
@@ -348,7 +352,7 @@ async function disconnect(): Promise<void> {
   background: #0f131b;
 }
 .rd-canvas:focus {
-  box-shadow: inset 0 0 0 1px var(--primary);
+  box-shadow: inset 0 0 0 1px hsl(var(--primary));
 }
 .rd-viewport.scale-fit .rd-canvas {
   max-width: 100%;
@@ -368,8 +372,8 @@ async function disconnect(): Promise<void> {
   transform: translateX(-50%);
   padding: 6px 12px;
   border-radius: 4px;
-  background: var(--destructive);
-  color: var(--destructive-foreground);
+  background: hsl(var(--destructive));
+  color: hsl(var(--destructive-foreground));
   font-size: 12px;
   z-index: 2;
 }

@@ -152,9 +152,9 @@ async function disconnect(): Promise<void> {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--card);
+  padding: 6px 12px;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
 }
 .ftp-header-left,
 .ftp-header-actions {
@@ -170,29 +170,29 @@ async function disconnect(): Promise<void> {
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 3px;
-  background: color-mix(in srgb, #10b981 18%, transparent);
-  color: #10b981;
+  background: hsl(var(--success) / 0.18);
+  color: hsl(var(--success));
 }
 .ftp-badge.insecure {
-  background: color-mix(in srgb, var(--destructive) 18%, transparent);
-  color: var(--destructive);
+  background: hsl(var(--destructive) / 0.18);
+  color: hsl(var(--destructive));
 }
 .ftp-insecure-banner {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 6px 10px;
+  padding: 6px 12px;
   font-size: 11px;
-  background: color-mix(in srgb, var(--destructive) 14%, transparent);
-  color: var(--destructive);
-  border-bottom: 1px solid var(--border);
+  background: hsl(var(--destructive) / 0.14);
+  color: hsl(var(--destructive));
+  border-bottom: 1px solid hsl(var(--border));
 }
 .ftp-path-bar {
   display: flex;
   gap: 6px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  border-bottom: 1px solid hsl(var(--border));
 }
 .ftp-path-bar input {
   flex: 1;
@@ -209,8 +209,8 @@ async function disconnect(): Promise<void> {
 }
 .ftp-table th,
 .ftp-table td {
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  border-bottom: 1px solid hsl(var(--border));
   text-align: left;
 }
 .ftp-link,
@@ -226,7 +226,7 @@ async function disconnect(): Promise<void> {
 }
 .ftp-empty {
   text-align: center;
-  color: var(--muted-foreground);
+  color: hsl(var(--muted-foreground));
   padding: 20px;
 }
 .ftp-row-actions {

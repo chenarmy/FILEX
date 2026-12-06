@@ -307,8 +307,8 @@ async function submit(): Promise<void> {
             <input v-model="form.tags" placeholder="api, primary" autocomplete="off">
           </label>
           <div class="field full">
-            <label style="display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
-              <input v-model="form.x11Enabled" type="checkbox" style="width: auto; margin: 0;">
+            <label class="x11-checkbox-row">
+              <input v-model="form.x11Enabled" type="checkbox">
               <span>{{ t('profile.x11ForwardingEnable') }}</span>
             </label>
             <small class="field-hint">{{ t('profile.x11ForwardingHint') }}</small>
@@ -318,12 +318,12 @@ async function submit(): Promise<void> {
               <span>{{ t('profile.x11Display') }}</span>
               <input v-model="form.x11Display" placeholder=":0" autocomplete="off" spellcheck="false">
             </label>
-            <label class="field" style="justify-content: flex-end;">
-              <span style="display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
-                <input v-model="form.x11SingleConnection" type="checkbox" style="width: auto; margin: 0;">
+            <div class="field x11-single-field">
+              <label class="x11-checkbox-row">
+                <input v-model="form.x11SingleConnection" type="checkbox">
                 <span>{{ t('profile.x11SingleConnection') }}</span>
-              </span>
-            </label>
+              </label>
+            </div>
           </template>
         </div>
         <p v-if="filePickerError" class="form-error" role="alert">{{ filePickerErrorMessage }}</p>
@@ -338,3 +338,27 @@ async function submit(): Promise<void> {
     </form>
   </div>
 </template>
+
+<style scoped>
+.x11-checkbox-row {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: hsl(var(--foreground));
+  font-size: 0.8571rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.x11-checkbox-row input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  min-height: 15px;
+  flex: 0 0 auto;
+  margin: 0;
+}
+.x11-single-field {
+  align-self: end;
+  padding-bottom: 6px;
+}
+</style>

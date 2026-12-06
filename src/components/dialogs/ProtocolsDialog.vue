@@ -297,8 +297,9 @@ function close(): void {
               <strong>FTPS / FTP</strong>
               <button type="button" class="icon-button" @click="ftpEditingId = null; ftpProbe = null"><Plus :size="13" /></button>
             </div>
+            <p v-if="protocols.ftpProfiles.length === 0" class="field-hint">{{ t('protocols.emptyList') }}</p>
             <div v-for="item in protocols.ftpProfiles" :key="item.id" class="proto-item" :class="{ active: ftpEditingId === item.id }" @click="selectFtp(item)">
-              <div><strong>{{ item.name }}</strong><small>{{ item.securityMode }} · {{ item.host }}:{{ item.port }}</small></div>
+              <div class="proto-item-info"><strong>{{ item.name }}</strong><small>{{ item.securityMode }} · {{ item.host }}:{{ item.port }}</small></div>
               <div class="proto-actions" @click.stop>
                 <button type="button" class="icon-button" @click="startFtpProbe(item)"><Play :size="12" /></button>
                 <button type="button" class="icon-button danger" @click="protocols.removeFtpProfile(item.id)"><Trash2 :size="12" /></button>
@@ -306,7 +307,7 @@ function close(): void {
             </div>
           </aside>
           <div class="proto-form-col">
-            <form class="form-grid" @submit.prevent="saveFtp">
+            <form id="proto-active-form" class="form-grid proto-form-grid" @submit.prevent="saveFtp">
               <label class="field"><span>{{ t('profile.name') }}</span><input v-model="ftpForm.name" required></label>
               <label class="field">
                 <span>{{ t('protocols.ftpSecurity') }}</span>
@@ -326,7 +327,6 @@ function close(): void {
                   <option v-for="p in proxies.entries" :key="p.id" :value="p.id">{{ p.label }}</option>
                 </select>
               </label>
-              <div class="field full proto-submit"><button type="submit" class="button primary">{{ t('profile.save') }}</button></div>
             </form>
 
             <section v-if="ftpProbe" class="proto-verify">
@@ -344,12 +344,18 @@ function close(): void {
                 <input v-model="ftpInsecureAccepted" type="checkbox">
                 <span>{{ t('protocols.ftpPlainConfirm') }}</span>
               </label>
-              <input v-model="ftpPassword" type="password" :placeholder="t('password.placeholder')">
+              <input v-model="ftpPassword" class="proto-input" type="password" :placeholder="t('password.placeholder')">
               <label class="checkbox-field"><input v-model="ftpSavePassword" type="checkbox"><span>{{ t('password.save') }}</span></label>
-              <button type="button" class="button primary" :disabled="(ftpNeedsTrust && !ftpTrustAccepted) || (ftpProbe.requiresInsecureConfirmation && !ftpInsecureAccepted)" @click="connectFtp">
-                {{ t('protocols.openFtpWorkspace') }}
-              </button>
+              <div class="proto-verify-actions">
+                <button type="button" class="button primary" :disabled="(ftpNeedsTrust && !ftpTrustAccepted) || (ftpProbe.requiresInsecureConfirmation && !ftpInsecureAccepted)" @click="connectFtp">
+                  {{ t('protocols.openFtpWorkspace') }}
+                </button>
+              </div>
             </section>
+
+            <p v-if="protocols.lastError" class="form-error" role="alert">
+              {{ t(protocols.lastError as Parameters<typeof t>[0]) }}
+            </p>
           </div>
         </template>
 
@@ -360,8 +366,9 @@ function close(): void {
               <strong>Telnet</strong>
               <button type="button" class="icon-button" @click="telnetEditingId = null"><Plus :size="13" /></button>
             </div>
+            <p v-if="protocols.telnetProfiles.length === 0" class="field-hint">{{ t('protocols.emptyList') }}</p>
             <div v-for="item in protocols.telnetProfiles" :key="item.id" class="proto-item" :class="{ active: telnetEditingId === item.id }" @click="selectTelnet(item)">
-              <div><strong>{{ item.name }}</strong><small>{{ item.host }}:{{ item.port }}</small></div>
+              <div class="proto-item-info"><strong>{{ item.name }}</strong><small>{{ item.host }}:{{ item.port }}</small></div>
               <div class="proto-actions" @click.stop>
                 <button type="button" class="icon-button" @click="openTelnet(item)"><Play :size="12" /></button>
                 <button type="button" class="icon-button danger" @click="protocols.removeTelnetProfile(item.id)"><Trash2 :size="12" /></button>
@@ -369,8 +376,11 @@ function close(): void {
             </div>
           </aside>
           <div class="proto-form-col">
-            <p class="warning-text">{{ t('protocols.telnetUnencryptedNote') }}</p>
-            <form class="form-grid" @submit.prevent="saveTelnet">
+            <p class="dialog-note danger proto-warning-note">
+              <ShieldAlert :size="14" />
+              <span>{{ t('protocols.telnetUnencryptedNote') }}</span>
+            </p>
+            <form id="proto-active-form" class="form-grid proto-form-grid" @submit.prevent="saveTelnet">
               <label class="field"><span>{{ t('profile.name') }}</span><input v-model="telnetForm.name" required></label>
               <label class="field"><span>{{ t('profile.host') }}</span><input v-model="telnetForm.host" required spellcheck="false"></label>
               <label class="field"><span>{{ t('profile.port') }}</span><input v-model.number="telnetForm.port" type="number" min="1" max="65535" required></label>
@@ -382,8 +392,10 @@ function close(): void {
                   <option v-for="p in proxies.entries" :key="p.id" :value="p.id">{{ p.label }}</option>
                 </select>
               </label>
-              <div class="field full proto-submit"><button type="submit" class="button primary">{{ t('profile.save') }}</button></div>
             </form>
+            <p v-if="protocols.lastError" class="form-error" role="alert">
+              {{ t(protocols.lastError as Parameters<typeof t>[0]) }}
+            </p>
           </div>
         </template>
 
@@ -392,13 +404,14 @@ function close(): void {
           <aside class="proto-list">
             <div class="proto-list-head">
               <strong>{{ t('protocols.serialTab') }}</strong>
-              <div>
+              <div class="proto-actions">
                 <button type="button" class="icon-button" :title="t('common.refresh')" @click="protocols.refreshSerialPorts()"><RefreshCw :size="12" /></button>
                 <button type="button" class="icon-button" @click="serialEditingId = null"><Plus :size="13" /></button>
               </div>
             </div>
+            <p v-if="protocols.serialProfiles.length === 0" class="field-hint">{{ t('protocols.emptyList') }}</p>
             <div v-for="item in protocols.serialProfiles" :key="item.id" class="proto-item" :class="{ active: serialEditingId === item.id }" @click="selectSerial(item)">
-              <div><strong>{{ item.name }}</strong><small>{{ item.portName }} · {{ item.baudRate }}</small></div>
+              <div class="proto-item-info"><strong>{{ item.name }}</strong><small>{{ item.portName }} · {{ item.baudRate }}</small></div>
               <div class="proto-actions" @click.stop>
                 <button type="button" class="icon-button" @click="openSerial(item)"><Play :size="12" /></button>
                 <button type="button" class="icon-button danger" @click="protocols.removeSerialProfile(item.id)"><Trash2 :size="12" /></button>
@@ -406,7 +419,7 @@ function close(): void {
             </div>
           </aside>
           <div class="proto-form-col">
-            <form class="form-grid" @submit.prevent="saveSerial">
+            <form id="proto-active-form" class="form-grid proto-form-grid" @submit.prevent="saveSerial">
               <label class="field"><span>{{ t('profile.name') }}</span><input v-model="serialForm.name" required></label>
               <label class="field">
                 <span>{{ t('protocols.serialPort') }}</span>
@@ -444,69 +457,106 @@ function close(): void {
                 <span>{{ t('protocols.flowControl') }}</span>
                 <select v-model="serialForm.flowControl"><option value="none">None</option><option value="hardware">RTS/CTS</option><option value="software">XON/XOFF</option></select>
               </label>
-              <div class="field full proto-submit"><button type="submit" class="button primary">{{ t('profile.save') }}</button></div>
             </form>
+            <p v-if="protocols.lastError" class="form-error" role="alert">
+              {{ t(protocols.lastError as Parameters<typeof t>[0]) }}
+            </p>
           </div>
         </template>
       </div>
 
-      <p v-if="protocols.lastError" class="form-error proto-error" role="alert">
-        {{ t(protocols.lastError as Parameters<typeof t>[0]) }}
-      </p>
+      <footer class="dialog-footer">
+        <button type="button" class="button" @click="close">{{ t('profile.cancel') }}</button>
+        <button type="submit" form="proto-active-form" class="button primary" :disabled="protocols.loading">
+          {{ t('profile.save') }}
+        </button>
+      </footer>
     </div>
   </div>
 </template>
 
 <style scoped>
 .proto-dialog {
-  width: min(820px, 92vw);
-  max-height: 85vh;
+  width: min(860px, calc(100vw - 32px));
+  max-height: min(86vh, 720px);
+  grid-template-rows: 46px auto minmax(0, 1fr) 52px;
 }
 .proto-tabs {
   display: flex;
-  gap: 4px;
-  padding: 6px 14px 0;
-  border-bottom: 1px solid var(--border);
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-bottom: 1px solid hsl(var(--border-subtle));
 }
 .proto-tabs button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 10px;
-  font-size: 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--muted-foreground);
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8125rem;
+  font-weight: 500;
   cursor: pointer;
+  transition: color var(--duration-micro) var(--ease-arco), background-color var(--duration-micro) var(--ease-arco), border-color var(--duration-micro) var(--ease-arco);
+}
+.proto-tabs button:hover {
+  color: hsl(var(--foreground));
+  background: hsl(var(--surface-inset));
 }
 .proto-tabs button.active {
-  color: var(--foreground);
-  border-bottom-color: var(--primary);
+  color: hsl(var(--foreground));
+  background: hsl(var(--surface-inset));
+  border-color: hsl(var(--border));
 }
 .proto-body {
   display: grid;
-  grid-template-columns: 230px 1fr;
-  gap: 12px;
-  min-height: 380px;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 18px;
+  padding: 16px 20px;
+  min-height: min(300px, calc(100vh - 220px));
+  overflow: hidden;
 }
 .proto-list {
-  border-right: 1px solid var(--border);
-  padding: 2px 12px 2px 4px;
+  border-right: 1px solid hsl(var(--border));
+  padding-right: 16px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  overflow: auto;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.proto-form-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.proto-form-grid {
+  margin-top: 0;
+}
+.proto-warning-note {
+  margin: 0;
 }
 .checkbox-field {
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 8px;
+  font-size: 0.8571rem;
+  color: hsl(var(--foreground));
   cursor: pointer;
 }
 .checkbox-field input[type='checkbox'] {
-  width: auto;
+  width: 15px;
+  height: 15px;
+  min-height: 15px;
   flex: 0 0 auto;
   margin: 0;
 }
@@ -514,67 +564,109 @@ function close(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  gap: 8px;
+  padding-bottom: 4px;
+  font-size: 0.8125rem;
+  color: hsl(var(--foreground));
 }
 .proto-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 8px;
-  border-radius: 4px;
-  border: 1px solid transparent;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-card);
+  border: 1px solid hsl(var(--border-subtle));
+  background: hsl(var(--surface-inset));
   cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease-arco), border-color var(--duration-micro) var(--ease-arco);
 }
 .proto-item:hover {
-  background: var(--accent);
+  background: hsl(var(--accent));
 }
 .proto-item.active {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-  border-color: var(--primary);
+  background: hsl(var(--primary) / 0.14);
+  border-color: hsl(var(--primary));
+}
+.proto-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .proto-item strong {
   display: block;
-  font-size: 12px;
+  font-size: 0.8571rem;
+  color: hsl(var(--foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .proto-item small {
-  font-size: 10px;
-  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .proto-actions {
   display: flex;
+  flex: 0 0 auto;
   gap: 2px;
 }
-.proto-form-col {
+.proto-verify {
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+  background: hsl(var(--surface-inset));
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow: auto;
-}
-.proto-submit {
-  display: flex;
-  justify-content: flex-end;
-}
-.proto-verify {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 10px;
-  background: var(--muted);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 .proto-verify-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 0.8571rem;
+  color: hsl(var(--foreground));
 }
 .proto-verify code {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.75rem;
+  color: hsl(var(--foreground));
   word-break: break-all;
 }
-.proto-error {
-  padding: 0 14px 10px;
+.proto-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.2857rem;
+  min-height: 30px;
+  padding: 0 10px;
+  color: hsl(var(--foreground));
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--input));
+  border-radius: var(--radius);
+  font-size: 0.8571rem;
+}
+.proto-verify-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 760px) {
+  .proto-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .proto-list {
+    border-right: 0;
+    border-bottom: 1px solid hsl(var(--border));
+    padding-right: 0;
+    padding-bottom: 12px;
+    max-height: 150px;
+  }
+  .proto-form-col {
+    overflow: visible;
+    padding-right: 0;
+  }
 }
 </style>

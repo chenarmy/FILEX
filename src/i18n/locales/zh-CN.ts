@@ -1979,6 +1979,7 @@ export const zhCN = {
   'remoteDesktop.disconnectedBanner': '远程桌面会话已断开（{reason}）。',
   'remoteDesktop.invalidResolution': '分辨率需在 320×240 至 4096×4096 之间。',
   'protocols.dialogTitle': 'FTPS / Telnet / 串口',
+  'protocols.emptyList': '暂无已保存的连接。',
   'protocols.serialTab': '串口',
   'protocols.ftpWorkspaceTitle': 'FTP / FTPS 独立文件工作区',
   'protocols.ftpSecurity': '加密模式',

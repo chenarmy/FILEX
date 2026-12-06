@@ -3979,30 +3979,72 @@ test('pre-checks unknown host-key confirmation while keeping changed host-key co
 });
 
 test('exposes X11 forwarding, Remote Desktop (VNC/RDP), and FTPS/Telnet/Serial dialogs cleanly', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
 
-  // 1. Remote Desktop (VNC / RDP) dialog
+  // 1. Remote Desktop (VNC / RDP) dialog at 1440x900
   await page.getByRole('button', { name: '远程桌面（VNC / RDP）' }).click();
   const rdDialog = page.locator('.rd-dialog');
   await expect(rdDialog).toBeVisible();
   await expect(rdDialog.locator('select').first()).toContainText('VNC');
   await expect(rdDialog.locator('select').first()).toContainText('RDP');
+  const rdBodyBox = await rdDialog.locator('.rd-body').boundingBox();
+  const rdFooterBox = await rdDialog.locator('.dialog-footer').boundingBox();
+  expect(rdBodyBox).not.toBeNull();
+  expect(rdFooterBox).not.toBeNull();
+  expect(rdBodyBox!.height).toBeGreaterThanOrEqual(260);
+  expect(rdFooterBox!.y + rdFooterBox!.height).toBeLessThanOrEqual(900);
+  await page.screenshot({ path: 'test-results/remote-desktop-dialog-1440.png' });
+
+  // Compact viewport check (960x640)
+  await page.setViewportSize({ width: 960, height: 640 });
+  const rdCompactBox = await rdDialog.boundingBox();
+  const rdCompactFooter = await rdDialog.locator('.dialog-footer').boundingBox();
+  expect(rdCompactBox).not.toBeNull();
+  expect(rdCompactFooter).not.toBeNull();
+  expect(rdCompactBox!.height).toBeLessThanOrEqual(640 - 16);
+  expect(rdCompactFooter!.y + rdCompactFooter!.height).toBeLessThanOrEqual(640);
+  await page.screenshot({ path: 'test-results/remote-desktop-dialog-960x640.png' });
   await page.keyboard.press('Escape');
   await expect(rdDialog).toBeHidden();
 
-  // 2. FTPS / Telnet / Serial dialog
+  // 2. FTPS / Telnet / Serial dialog at 1440x900 and 960x640
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'FTPS / Telnet / 串口' }).click();
   const protoDialog = page.locator('.proto-dialog');
   await expect(protoDialog).toBeVisible();
   await expect(protoDialog.locator('select').first()).toHaveValue('explicit_tls');
+  const protoBodyBox = await protoDialog.locator('.proto-body').boundingBox();
+  const protoFooterBox = await protoDialog.locator('.dialog-footer').boundingBox();
+  expect(protoBodyBox).not.toBeNull();
+  expect(protoFooterBox).not.toBeNull();
+  expect(protoBodyBox!.height).toBeGreaterThanOrEqual(240);
+  expect(protoFooterBox!.y + protoFooterBox!.height).toBeLessThanOrEqual(900);
+  await page.screenshot({ path: 'test-results/protocols-ftp-dialog-1440.png' });
+
   await protoDialog.getByRole('tab', { name: 'Telnet' }).click();
   await expect(protoDialog).toContainText('明文');
+  await page.screenshot({ path: 'test-results/protocols-telnet-dialog-1440.png' });
+
   await protoDialog.getByRole('tab', { name: '串口' }).click();
   await expect(protoDialog).toContainText('波特率');
+  await page.screenshot({ path: 'test-results/protocols-serial-dialog-1440.png' });
+
+  await page.setViewportSize({ width: 960, height: 640 });
+  const protoCompactBox = await protoDialog.boundingBox();
+  const protoCompactBody = await protoDialog.locator('.proto-body').boundingBox();
+  const protoCompactFooter = await protoDialog.locator('.dialog-footer').boundingBox();
+  expect(protoCompactBox).not.toBeNull();
+  expect(protoCompactBody).not.toBeNull();
+  expect(protoCompactFooter).not.toBeNull();
+  expect(protoCompactBody!.height).toBeGreaterThanOrEqual(200);
+  expect(protoCompactFooter!.y + protoCompactFooter!.height).toBeLessThanOrEqual(640);
+  await page.screenshot({ path: 'test-results/protocols-serial-dialog-960x640.png' });
   await page.keyboard.press('Escape');
   await expect(protoDialog).toBeHidden();
 
   // 3. SSH profile dialog opt-in X11 forwarding
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: '添加连接' }).click();
   const profileDialog = page.locator('.profile-dialog');
   await expect(profileDialog).toBeVisible();
@@ -4010,6 +4052,8 @@ test('exposes X11 forwarding, Remote Desktop (VNC/RDP), and FTPS/Telnet/Serial d
   await expect(x11Checkbox).not.toBeChecked();
   await x11Checkbox.check();
   await expect(profileDialog.getByLabel('本地 X11 DISPLAY（可选）')).toBeVisible();
+  await x11Checkbox.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/profile-x11-dialog-1440.png' });
   await page.keyboard.press('Escape');
   await expect(profileDialog).toBeHidden();
 });
