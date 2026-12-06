@@ -155,6 +155,7 @@ mod tests {
             proxy_profile_id: None,
             proxy_jump: None,
             proxy_jump_profile_ids: Vec::new(),
+            x11_forwarding: None,
             favorite: false,
             credential_ref: None,
             state: filex_contracts::ConnectionState::Idle,

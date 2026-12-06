@@ -1,0 +1,10 @@
+[package]
+name = "filex-telnet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tokio = { version = "1", features = ["io-util", "net", "sync", "time", "rt", "macros"] }

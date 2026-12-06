@@ -4,6 +4,8 @@ export type CommandPaletteCommandId =
   | Exclude<keyof KeyboardShortcuts, 'commandPalette'>
   | 'openOverview'
   | 'openLocalTerminal'
+  | 'openRemoteDesktop'
+  | 'openProtocols'
   | 'openKeyProxyLibrary'
   | 'toggleCompactComposer'
   | 'showMonitor'

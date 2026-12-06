@@ -333,6 +333,29 @@ Exit criteria:
 - Streaming, cancellation, provider failure, rate limiting, malformed tool calls and stale session generations pass integration and E2E tests.
 - Multi-host broadcasting, unattended autonomous loops and silent destructive execution remain unavailable.
 
+## Phase 7 — networking completion and tabbed remote desktop (VNC & RDP)
+
+Status: **implemented slice** (2026-12-06; ADRs 0035–0037; verification evidence in `docs/VERIFICATION.md`)
+
+- **Phase 7A — HTTP CONNECT forwarding rules & X11 forwarding** (`ADR-0035`):
+  - `TunnelKind::HttpConnect` persisted rules and bounded local listener forwarding through SSH `direct-tcpip` (strict `CONNECT host:port HTTP/1.x`, 16 KiB header cap, 64-connection cap, non-loopback confirmation, auto-start on loopback).
+  - Opt-in SSH X11 forwarding with per-session spoofed `MIT-MAGIC-COOKIE-1` verification and local X server bridging (Unix socket or TCP display), capped channels, and deterministic teardown on disconnect/exit.
+- **Phase 7B — Unified multi-protocol host trust ledger & direct-tcpip stream bridge** (`ADR-0036`):
+  - Extended SQLite `host_trust_records` (Migration v13) with `protocol` (`ssh`, `vnc_tls`, `rdp_tls`, `ftps_tls`), `cert_subject`, and `cert_not_after`, backward-compatible with existing SSH trust rows.
+  - Exposed reusable SSH `direct-tcpip` async streams for zero-local-port remote desktop relays and protocol-labeled security ledger views.
+- **Phase 7C — VNC remote desktop tabs** (`crates/filex-vnc`, `ADR-0036`):
+  - Pure-Rust RFB 3.8 + VeNCrypt TLS X.509 certificate pinning + zero-local-port SSH loopback relay (`127.0.0.1`), bounded framebuffer & dirty-rect backpressure, and tabbed `RemoteDesktopWorkspace.vue`.
+- **Phase 7D — RDP remote desktop tabs** (`crates/filex-rdp`, `ADR-0037`):
+  - Pure-Rust RDP client (`filex-rdp` + `filex-tls` custom verifier) with TLS certificate pinning identical to SSH trust semantics, tabbed canvas workspace, scale modes, special combos, opt-in text clipboard, and optional SSH relay.
+
+## Phase 8 — non-SSH protocols (FTPS/FTP, Telnet, Serial)
+
+Status: **implemented slice** (2026-12-06; `ADR-0038`; verification evidence in `docs/VERIFICATION.md`)
+
+- **Phase 8A — FTPS / FTP** (`crates/filex-ftp`): independent `SessionKind::Ftps` / `SessionKind::Ftp` file-only workspace, Explicit FTPS default with unified TLS certificate pinning, Implicit FTPS, explicit plaintext warning for plain FTP, and shared transfer queue integration.
+- **Phase 8B — Telnet** (`crates/filex-telnet`): independent `SessionKind::Telnet` RFC 854 terminal transport (NAWS, TTYPE, outbound proxy support), explicit unencrypted warning, and xterm.js rendering.
+- **Phase 8C — Serial** (`crates/filex-serial`): independent `SessionKind::Serial` port enumeration and terminal transport (baud/data/stop/parity/flow control, `serialport` without `libudev` system dependency), deterministic port release on close/exit, and xterm.js rendering.
+
 ## Deferred product tracks
 
-RDP, cloud sync, team collaboration, batch commands, plugins and acceleration each require a separate product/design/security review. They are not allowed to enter a phase as incidental scope.
+Cloud sync, team collaboration, batch command broadcasting, plugins, and commercial network acceleration remain excluded and require separate product/design/security approval before entering scope.

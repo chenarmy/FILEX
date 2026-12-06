@@ -4,14 +4,20 @@ members = [
     "crates/filex-contracts",
     "crates/filex-core",
     "crates/filex-credentials",
+    "crates/filex-ftp",
     "crates/filex-local-terminal",
+    "crates/filex-rdp",
+    "crates/filex-serial",
     "crates/filex-ssh",
     "crates/filex-storage",
+    "crates/filex-telnet",
+    "crates/filex-tls",
+    "crates/filex-vnc",
     "src-tauri",
 ]
 
 [workspace.package]
-version = "0.1.28"
+version = "0.1.29"
 edition = "2024"
 license = "MIT"
 rust-version = "1.85"

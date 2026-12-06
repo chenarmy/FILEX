@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue';
 import { CopyPlus, CornerDownLeft, FileText, LockKeyhole, Plus, RefreshCw, Search, SplitSquareVertical, Terminal, X } from 'lucide-vue-next';
 import CommandInputBar from '@/components/terminal/CommandInputBar.vue';
 import TerminalPane from '@/components/terminal/TerminalPane.vue';
+import RemoteDesktopWorkspace from '@/components/remote-desktop/RemoteDesktopWorkspace.vue';
+import FtpWorkspace from '@/components/files/FtpWorkspace.vue';
 import { isTauriRuntime } from '@/api/common';
 import { isLocalSession } from '@/domain/sessionCapabilities';
 import { connectionStateForSession } from '@/domain/connectionStatus';
@@ -523,7 +525,15 @@ defineExpose({ focusActiveTerminal, openSearch, selectRelativeSession, startNewS
       </div>
     </Teleport>
 
-    <div class="terminal-pane-grid" :class="'layout-' + layout">
+    <RemoteDesktopWorkspace
+      v-if="sessions.activeSession && (sessions.activeSession.sessionKind === 'vnc' || sessions.activeSession.sessionKind === 'rdp')"
+      :session="sessions.activeSession"
+    />
+    <FtpWorkspace
+      v-else-if="sessions.activeSession && (sessions.activeSession.sessionKind === 'ftps' || sessions.activeSession.sessionKind === 'ftp')"
+      :session="sessions.activeSession"
+    />
+    <div v-else class="terminal-pane-grid" :class="'layout-' + layout">
       <TerminalPane
         v-for="session in sessions.summaries"
         v-show="paneIndexForSession(session.id) >= 0"

@@ -66,6 +66,12 @@ export interface SaveCommandSnippetInput {
   command: string;
 }
 
+export interface X11ForwardingConfig {
+  enabled: boolean;
+  display?: string | null;
+  singleConnection: boolean;
+}
+
 export interface ConnectionProfile {
   id: string;
   name: string;
@@ -82,6 +88,7 @@ export interface ConnectionProfile {
   proxyJump: string | null;
   proxyJumpProfileIds: string[];
   proxyProfileId?: string | null;
+  x11Forwarding?: X11ForwardingConfig | null;
   credentialRef: string | null;
   state: ConnectionState;
   latencyMs: number | null;
@@ -102,6 +109,7 @@ export interface CreateConnectionProfileInput {
   proxyJump: string | null;
   proxyJumpProfileIds: string[];
   proxyProfileId?: string | null;
+  x11Forwarding?: X11ForwardingConfig | null;
 }
 
 export interface SshKeyMetadataInspection {
@@ -270,7 +278,15 @@ export type SessionState =
   | 'failed'
   | 'closed';
 
-export type SessionKind = 'ssh' | 'local';
+export type SessionKind =
+  | 'ssh'
+  | 'local'
+  | 'vnc'
+  | 'rdp'
+  | 'ftps'
+  | 'ftp'
+  | 'telnet'
+  | 'serial';
 
 export type CapabilityKind =
   | 'remote_shell'
@@ -281,7 +297,11 @@ export type CapabilityKind =
   | 'host_monitoring'
   | 'tunneling'
   | 'remote_jobs'
-  | 'elevated_file_access';
+  | 'elevated_file_access'
+  | 'x11_forwarding'
+  | 'remote_desktop'
+  | 'remote_clipboard'
+  | 'remote_files_only';
 
 export type LocalShellKind =
   | 'power_shell_core'
@@ -430,22 +450,30 @@ export interface SessionConnectionProgress {
   connected: boolean;
 }
 
+export type TrustProtocol = 'ssh' | 'vnc_tls' | 'rdp_tls' | 'ftps_tls';
+
 export interface RecordHostTrustInput {
+  protocol?: TrustProtocol;
   host: string;
   port: number;
   algorithm: string;
   fingerprintSha256: string;
+  certSubject?: string | null;
+  certNotAfter?: string | null;
   source: HostTrustSource;
   observedAt: string;
 }
 
 export interface HostTrustRecord {
   id: string;
+  protocol?: TrustProtocol;
   host: string;
   port: number;
   algorithm: string;
   fingerprintSha256: string;
   previousFingerprintSha256: string | null;
+  certSubject?: string | null;
+  certNotAfter?: string | null;
   source: HostTrustSource;
   firstSeenAt: string;
   lastSeenAt: string;
@@ -772,7 +800,239 @@ export interface DirectorySyncPreview {
 }
 
 export type TunnelState = 'starting' | 'listening' | 'stopping' | 'failed' | 'stopped';
-export type TunnelKind = 'local' | 'dynamic' | 'remote';
+export type TunnelKind = 'local' | 'dynamic' | 'http_connect' | 'remote';
+
+export type RemoteDesktopProtocol = 'vnc' | 'rdp';
+export type RemoteDesktopScaleMode = 'fit' | 'actual' | 'stretch';
+export type RemoteDesktopSpecialCombo = 'ctrl_alt_del' | 'ctrl_alt_backspace' | 'super_key' | 'alt_tab';
+
+export interface RemoteDesktopProfile {
+  id: string;
+  name: string;
+  group: string;
+  protocol: RemoteDesktopProtocol;
+  host: string;
+  port: number;
+  username: string;
+  domain?: string | null;
+  sshRelayProfileId?: string | null;
+  proxyProfileId?: string | null;
+  allowInsecureDirect: boolean;
+  clipboardSync: boolean;
+  width: number;
+  height: number;
+  credentialRef?: string | null;
+  favorite: boolean;
+  tags: string[];
+  lastUsedAt?: string | null;
+}
+
+export interface CreateRemoteDesktopProfileInput {
+  name: string;
+  group: string;
+  protocol: RemoteDesktopProtocol;
+  host: string;
+  port: number;
+  username: string;
+  domain?: string | null;
+  sshRelayProfileId?: string | null;
+  proxyProfileId?: string | null;
+  allowInsecureDirect: boolean;
+  clipboardSync: boolean;
+  width: number;
+  height: number;
+  tags: string[];
+}
+
+export interface UpdateRemoteDesktopProfileInput extends CreateRemoteDesktopProfileInput {
+  favorite: boolean;
+}
+
+export interface RemoteDesktopProbeResult {
+  profileId: string;
+  protocol: RemoteDesktopProtocol;
+  trustProtocol: TrustProtocol;
+  host: string;
+  port: number;
+  viaSshProfileId?: string | null;
+  tlsEncrypted: boolean;
+  presentedFingerprintSha256?: string | null;
+  presentedAlgorithm?: string | null;
+  certSubject?: string | null;
+  certNotAfter?: string | null;
+  trustEvaluation?: HostTrustEvaluation | null;
+  previousFingerprintSha256?: string | null;
+  requiresInsecureConfirmation: boolean;
+  requiresPassword: boolean;
+}
+
+export interface RemoteDesktopConnectInput {
+  profileId: string;
+  sshSessionId?: string | null;
+  acceptTrust: boolean;
+  allowInsecureDirect: boolean;
+  expectedFingerprintSha256?: string | null;
+  expectedAlgorithm?: string | null;
+  certSubject?: string | null;
+  certNotAfter?: string | null;
+  savePassword: boolean;
+  width?: number | null;
+  height?: number | null;
+}
+
+export interface RemoteDesktopFrameEvent {
+  sessionId: string;
+  generation: number;
+  desktopWidth: number;
+  desktopHeight: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  encoding: 'png' | 'rgba';
+  dataBase64: string;
+  desktopName?: string | null;
+}
+
+export interface RemoteDesktopClipboardEvent {
+  sessionId: string;
+  generation: number;
+  text: string;
+}
+
+export interface RemoteDesktopClosedEvent {
+  sessionId: string;
+  generation: number;
+  reason?: string | null;
+}
+
+export type RemoteDesktopInputEvent =
+  | { kind: 'key'; keysym: number; scancode: number; extended: boolean; pressed: boolean }
+  | { kind: 'pointer'; x: number; y: number; buttonMask: number }
+  | { kind: 'wheel'; x: number; y: number; deltaX: number; deltaY: number }
+  | { kind: 'resize'; width: number; height: number }
+  | { kind: 'clipboard'; text: string }
+  | { kind: 'specialCombo'; combo: RemoteDesktopSpecialCombo };
+
+export type FtpSecurityMode = 'explicit_tls' | 'implicit_tls' | 'plain_insecure';
+
+export interface FtpProfile {
+  id: string;
+  name: string;
+  group: string;
+  host: string;
+  port: number;
+  username: string;
+  securityMode: FtpSecurityMode;
+  passiveMode: boolean;
+  proxyProfileId?: string | null;
+  credentialRef?: string | null;
+  favorite: boolean;
+  tags: string[];
+  lastUsedAt?: string | null;
+}
+
+export interface CreateFtpProfileInput {
+  name: string;
+  group: string;
+  host: string;
+  port: number;
+  username: string;
+  securityMode: FtpSecurityMode;
+  passiveMode: boolean;
+  proxyProfileId?: string | null;
+  tags: string[];
+}
+
+export interface UpdateFtpProfileInput extends CreateFtpProfileInput {
+  favorite: boolean;
+}
+
+export interface FtpProbeResult {
+  profileId: string;
+  host: string;
+  port: number;
+  securityMode: FtpSecurityMode;
+  presentedFingerprintSha256?: string | null;
+  presentedAlgorithm?: string | null;
+  certSubject?: string | null;
+  certNotAfter?: string | null;
+  trustEvaluation?: HostTrustEvaluation | null;
+  previousFingerprintSha256?: string | null;
+  requiresInsecureConfirmation: boolean;
+}
+
+export interface TelnetProfile {
+  id: string;
+  name: string;
+  group: string;
+  host: string;
+  port: number;
+  proxyProfileId?: string | null;
+  terminalType: string;
+  encoding: string;
+  favorite: boolean;
+  tags: string[];
+  lastUsedAt?: string | null;
+}
+
+export interface CreateTelnetProfileInput {
+  name: string;
+  group: string;
+  host: string;
+  port: number;
+  proxyProfileId?: string | null;
+  terminalType: string;
+  encoding: string;
+  tags: string[];
+}
+
+export interface UpdateTelnetProfileInput extends CreateTelnetProfileInput {
+  favorite: boolean;
+}
+
+export type SerialDataBits = 'five' | 'six' | 'seven' | 'eight';
+export type SerialStopBits = 'one' | 'two';
+export type SerialParity = 'none' | 'odd' | 'even';
+export type SerialFlowControl = 'none' | 'hardware' | 'software';
+
+export interface SerialPortInfo {
+  portName: string;
+  description?: string | null;
+}
+
+export interface SerialProfile {
+  id: string;
+  name: string;
+  group: string;
+  portName: string;
+  baudRate: number;
+  dataBits: SerialDataBits;
+  stopBits: SerialStopBits;
+  parity: SerialParity;
+  flowControl: SerialFlowControl;
+  encoding: string;
+  favorite: boolean;
+  tags: string[];
+  lastUsedAt?: string | null;
+}
+
+export interface CreateSerialProfileInput {
+  name: string;
+  group: string;
+  portName: string;
+  baudRate: number;
+  dataBits: SerialDataBits;
+  stopBits: SerialStopBits;
+  parity: SerialParity;
+  flowControl: SerialFlowControl;
+  encoding: string;
+  tags: string[];
+}
+
+export interface UpdateSerialProfileInput extends CreateSerialProfileInput {
+  favorite: boolean;
+}
 
 export interface CreateTunnelRuleInput {
   profileId: string;

@@ -27,7 +27,14 @@ function profileName(profileId: string): string {
 }
 
 function tunnelTarget(tunnel: Pick<TunnelRule, 'kind' | 'targetHost' | 'targetPort'>): string {
-  return tunnel.kind === 'dynamic' ? 'SOCKS5' : `${tunnel.targetHost}:${tunnel.targetPort}`;
+  if (tunnel.kind === 'dynamic') return 'SOCKS5';
+  if (tunnel.kind === 'http_connect') return 'HTTP CONNECT';
+  return `${tunnel.targetHost}:${tunnel.targetPort}`;
+}
+
+function tunnelKindLabel(kind: TunnelRule['kind']): string {
+  if (kind === 'http_connect') return t('tunnel.httpConnect');
+  return t(`tunnel.${kind}` as Parameters<typeof t>[0]);
 }
 
 function stateText(tunnel: TunnelSummary): string {
@@ -136,7 +143,7 @@ async function startRule(rule: TunnelRule): Promise<void> {
       <article v-for="rule in tunnels.rules" :key="rule.id" class="tunnel-rule">
         <div class="tunnel-rule-main">
           <Network :size="13" class="tunnel-icon" />
-          <span class="tunnel-copy"><strong>{{ rule.name }}</strong><small>{{ profileName(rule.profileId) }} · {{ rule.bindHost }}:{{ rule.bindPort }}</small><small>{{ t(`tunnel.${rule.kind}` as Parameters<typeof t>[0]) }} → {{ tunnelTarget(rule) }}</small><small v-if="rule.autoStart">{{ t('tunnel.autoStart') }}</small></span>
+          <span class="tunnel-copy"><strong>{{ rule.name }}</strong><small>{{ profileName(rule.profileId) }} · {{ rule.bindHost }}:{{ rule.bindPort }}</small><small>{{ tunnelKindLabel(rule.kind) }} → {{ tunnelTarget(rule) }}</small><small v-if="rule.autoStart">{{ t('tunnel.autoStart') }}</small></span>
         </div>
         <div class="tunnel-actions">
           <button type="button" class="icon-button" :disabled="tunnels.loading || sessions.busy || matchingRunningTunnel(rule)" :aria-label="t(matchingRunningTunnel(rule) ? 'tunnel.alreadyRunning' : 'tunnel.start')" :title="t(matchingRunningTunnel(rule) ? 'tunnel.alreadyRunning' : 'tunnel.start')" @click="startRule(rule)"><Play :size="12" /></button>

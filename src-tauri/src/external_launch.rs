@@ -182,6 +182,7 @@ fn external_launch_profile(request: &ExternalLaunchRequest) -> Result<Connection
         proxy_jump: None,
         proxy_jump_profile_ids: Vec::new(),
         proxy_profile_id: None,
+        x11_forwarding: None,
         credential_ref: None,
         state: ConnectionState::Idle,
         latency_ms: None,

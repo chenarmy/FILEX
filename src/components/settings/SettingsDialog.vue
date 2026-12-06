@@ -262,12 +262,13 @@ const visibleTrustRecords = computed(() => {
   const seen = new Set<string>();
   return trustRecords.value
     .map((record) => {
-      const key = `${record.host.toLocaleLowerCase()}\u0000${record.port}\u0000${record.algorithm}`;
+      const protocol = record.protocol ?? 'ssh';
+      const key = `${protocol}\u0000${record.host.toLocaleLowerCase()}\u0000${record.port}\u0000${record.algorithm}`;
       const current = !seen.has(key);
       seen.add(key);
-      return { ...record, current };
+      return { ...record, protocol, current };
     })
-    .filter((record) => !search || [record.host, record.algorithm, record.fingerprintSha256, record.previousFingerprintSha256 ?? '']
+    .filter((record) => !search || [record.protocol, record.host, record.algorithm, record.fingerprintSha256, record.previousFingerprintSha256 ?? '']
       .some((value) => value.toLocaleLowerCase().includes(search)));
 });
 
@@ -938,6 +939,7 @@ onMounted(async () => {
             <div v-else class="trust-ledger-list">
               <article v-for="record in visibleTrustRecords" :key="record.id" class="trust-ledger-row" :class="{ historical: !record.current }">
                 <div class="trust-ledger-heading">
+                  <span class="trust-ledger-source">{{ record.protocol.toUpperCase() }}</span>
                   <strong class="mono">{{ trustEndpointLabel(record.host, record.port) }}</strong>
                   <span class="trust-ledger-status" :class="record.current ? 'current' : 'historical'">{{ t(record.current ? 'settings.trustCurrent' : 'settings.trustHistory') }}</span>
                   <span class="trust-ledger-source">{{ t(record.source === 'imported_known_hosts' ? 'settings.trustSourceKnownHosts' : 'settings.trustSourceManual') }}</span>

@@ -1,3 +1,9 @@
+pub mod protocols;
+pub mod remote_desktop;
+
+pub use protocols::*;
+pub use remote_desktop::*;
+
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -454,6 +460,17 @@ impl<T> OperationResult<T> {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct X11ForwardingConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub display: Option<String>,
+    #[serde(default)]
+    pub single_connection: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionProfile {
@@ -475,6 +492,8 @@ pub struct ConnectionProfile {
     pub proxy_jump_profile_ids: Vec<String>,
     #[serde(default)]
     pub proxy_profile_id: Option<String>,
+    #[serde(default)]
+    pub x11_forwarding: Option<X11ForwardingConfig>,
     pub credential_ref: Option<String>,
     pub state: ConnectionState,
     pub latency_ms: Option<u32>,
@@ -505,6 +524,8 @@ pub struct PortableConnectionProfile {
     pub proxy_jump: Option<String>,
     #[serde(default)]
     pub proxy_jump_route: Vec<PortableConnectionRouteHop>,
+    #[serde(default)]
+    pub x11_forwarding: Option<X11ForwardingConfig>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -535,6 +556,8 @@ pub struct CreateConnectionProfileInput {
     pub proxy_jump_profile_ids: Vec<String>,
     #[serde(default)]
     pub proxy_profile_id: Option<String>,
+    #[serde(default)]
+    pub x11_forwarding: Option<X11ForwardingConfig>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -588,6 +611,8 @@ pub struct UpdateConnectionProfileInput {
     pub proxy_jump_profile_ids: Vec<String>,
     #[serde(default)]
     pub proxy_profile_id: Option<String>,
+    #[serde(default)]
+    pub x11_forwarding: Option<X11ForwardingConfig>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -801,6 +826,16 @@ pub struct SshConfigImportPreview {
     pub warnings: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TrustProtocol {
+    #[default]
+    Ssh,
+    VncTls,
+    RdpTls,
+    FtpsTls,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum HostTrustSource {
@@ -812,11 +847,17 @@ pub enum HostTrustSource {
 #[serde(rename_all = "camelCase")]
 pub struct HostTrustRecord {
     pub id: String,
+    #[serde(default)]
+    pub protocol: TrustProtocol,
     pub host: String,
     pub port: u16,
     pub algorithm: String,
     pub fingerprint_sha256: String,
     pub previous_fingerprint_sha256: Option<String>,
+    #[serde(default)]
+    pub cert_subject: Option<String>,
+    #[serde(default)]
+    pub cert_not_after: Option<String>,
     pub source: HostTrustSource,
     pub first_seen_at: String,
     pub last_seen_at: String,
@@ -825,10 +866,16 @@ pub struct HostTrustRecord {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordHostTrustInput {
+    #[serde(default)]
+    pub protocol: TrustProtocol,
     pub host: String,
     pub port: u16,
     pub algorithm: String,
     pub fingerprint_sha256: String,
+    #[serde(default)]
+    pub cert_subject: Option<String>,
+    #[serde(default)]
+    pub cert_not_after: Option<String>,
     pub source: HostTrustSource,
     pub observed_at: String,
 }
@@ -917,6 +964,12 @@ pub enum SessionKind {
     #[default]
     Ssh,
     Local,
+    Vnc,
+    Rdp,
+    Ftps,
+    Ftp,
+    Telnet,
+    Serial,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
@@ -931,6 +984,10 @@ pub enum CapabilityKind {
     Tunneling,
     RemoteJobs,
     ElevatedFileAccess,
+    X11Forwarding,
+    RemoteDesktop,
+    RemoteClipboard,
+    RemoteFilesOnly,
 }
 
 pub fn capabilities_for_ssh(elevated: bool) -> Vec<CapabilityKind> {
@@ -950,6 +1007,34 @@ pub fn capabilities_for_ssh(elevated: bool) -> Vec<CapabilityKind> {
 
 pub fn capabilities_for_local() -> Vec<CapabilityKind> {
     vec![CapabilityKind::LocalShell, CapabilityKind::LocalFiles]
+}
+
+pub fn capabilities_for_vnc(clipboard_sync: bool) -> Vec<CapabilityKind> {
+    let mut capabilities = vec![CapabilityKind::RemoteDesktop];
+    if clipboard_sync {
+        capabilities.push(CapabilityKind::RemoteClipboard);
+    }
+    capabilities
+}
+
+pub fn capabilities_for_rdp(clipboard_sync: bool) -> Vec<CapabilityKind> {
+    let mut capabilities = vec![CapabilityKind::RemoteDesktop];
+    if clipboard_sync {
+        capabilities.push(CapabilityKind::RemoteClipboard);
+    }
+    capabilities
+}
+
+pub fn capabilities_for_ftp() -> Vec<CapabilityKind> {
+    vec![CapabilityKind::RemoteFilesOnly, CapabilityKind::LocalFiles]
+}
+
+pub fn capabilities_for_telnet() -> Vec<CapabilityKind> {
+    vec![CapabilityKind::RemoteShell]
+}
+
+pub fn capabilities_for_serial() -> Vec<CapabilityKind> {
+    vec![CapabilityKind::LocalShell]
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -1594,6 +1679,7 @@ pub enum TunnelState {
 pub enum TunnelKind {
     Local,
     Dynamic,
+    HttpConnect,
     Remote,
 }
 

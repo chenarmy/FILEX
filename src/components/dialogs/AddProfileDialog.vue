@@ -40,6 +40,9 @@ const form = reactive<{
   proxyProfileId: string;
   proxyJump: string;
   proxyJumpProfileIds: string[];
+  x11Enabled: boolean;
+  x11Display: string;
+  x11SingleConnection: boolean;
 }>({
   name: editingProfile.value?.name ?? '',
   group: editingProfile.value?.group ?? ui.defaultProfileGroup ?? '未分组',
@@ -54,6 +57,9 @@ const form = reactive<{
   proxyProfileId: editingProfile.value?.proxyProfileId ?? '',
   proxyJump: editingProfile.value?.proxyJump ?? '',
   proxyJumpProfileIds: [...(editingProfile.value?.proxyJumpProfileIds ?? [])],
+  x11Enabled: editingProfile.value?.x11Forwarding?.enabled ?? false,
+  x11Display: editingProfile.value?.x11Forwarding?.display ?? '',
+  x11SingleConnection: editingProfile.value?.x11Forwarding?.singleConnection ?? false,
 });
 
 const selectedCentralKey = computed(() =>
@@ -137,6 +143,13 @@ async function submit(): Promise<void> {
     proxyProfileId: form.proxyProfileId.trim() || null,
     proxyJump: form.proxyJump.trim() || null,
     proxyJumpProfileIds: [...form.proxyJumpProfileIds],
+    x11Forwarding: form.x11Enabled
+      ? {
+          enabled: true,
+          display: form.x11Display.trim() || null,
+          singleConnection: form.x11SingleConnection,
+        }
+      : null,
   };
   const saved = editingProfile.value
     ? await connections.update(editingProfile.value.id, { ...input, favorite: editingProfile.value.favorite })
@@ -293,6 +306,25 @@ async function submit(): Promise<void> {
             <span>{{ t('profile.tags') }}</span>
             <input v-model="form.tags" placeholder="api, primary" autocomplete="off">
           </label>
+          <div class="field full">
+            <label style="display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
+              <input v-model="form.x11Enabled" type="checkbox" style="width: auto; margin: 0;">
+              <span>{{ t('profile.x11ForwardingEnable') }}</span>
+            </label>
+            <small class="field-hint">{{ t('profile.x11ForwardingHint') }}</small>
+          </div>
+          <template v-if="form.x11Enabled">
+            <label class="field">
+              <span>{{ t('profile.x11Display') }}</span>
+              <input v-model="form.x11Display" placeholder=":0" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="field" style="justify-content: flex-end;">
+              <span style="display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
+                <input v-model="form.x11SingleConnection" type="checkbox" style="width: auto; margin: 0;">
+                <span>{{ t('profile.x11SingleConnection') }}</span>
+              </span>
+            </label>
+          </template>
         </div>
         <p v-if="filePickerError" class="form-error" role="alert">{{ filePickerErrorMessage }}</p>
         <p v-if="connections.error" class="form-error" role="alert">{{ errorMessage }}</p>

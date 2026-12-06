@@ -8,8 +8,10 @@ mod key_proxy_library;
 mod known_hosts;
 mod local_terminal;
 mod mcp_diagnostics;
+mod non_ssh_runtime;
 mod path_bookmarks;
 mod profile_export;
+mod remote_desktop_runtime;
 mod remote_jobs;
 mod remote_ops;
 mod remote_relay;
@@ -3093,6 +3095,7 @@ fn import_default_ssh_config(
             proxy_jump: candidate.proxy_jump,
             proxy_jump_profile_ids: Vec::new(),
             proxy_profile_id: None,
+            x11_forwarding: None,
         }) {
             Ok(profile) => imported.push(profile),
             Err(error) => return OperationResult::failure(error),
@@ -5794,10 +5797,12 @@ async fn disconnect_session(
 fn list_sessions(
     sessions: State<'_, SessionRuntime>,
     local_terminals: State<'_, LocalTerminalRuntime>,
+    remote_desktops: State<'_, remote_desktop_runtime::RemoteDesktopRuntime>,
 ) -> OperationResult<Vec<SessionSummary>> {
     match (sessions.list(), local_terminals.list()) {
         (Ok(mut ssh), Ok(local)) => {
             ssh.extend(local);
+            ssh.extend(remote_desktops.list_sessions());
             OperationResult::success(ssh)
         }
         (Err(error), _) | (_, Err(error)) => OperationResult::failure(error),
@@ -6472,6 +6477,14 @@ fn schedule_graceful_exit<R: tauri::Runtime>(
         if let Some(local_terminals) = app.try_state::<LocalTerminalRuntime>() {
             local_terminals.shutdown();
         }
+        if let Some(remote_desktops) =
+            app.try_state::<remote_desktop_runtime::RemoteDesktopRuntime>()
+        {
+            remote_desktops.shutdown();
+        }
+        if let Some(non_ssh) = app.try_state::<non_ssh_runtime::NonSshRuntime>() {
+            non_ssh.shutdown().await;
+        }
         if let Some(remote_jobs) = app.try_state::<RemoteJobRuntime>() {
             remote_jobs.shutdown().await;
         }
@@ -6546,6 +6559,12 @@ pub fn run() {
             );
             app.manage(repository.clone());
             app.manage(ProfileService::new(repository.clone()));
+            app.manage(filex_core::RemoteDesktopProfileService::new(
+                repository.clone(),
+            ));
+            app.manage(filex_core::FtpProfileService::new(repository.clone()));
+            app.manage(filex_core::TelnetProfileService::new(repository.clone()));
+            app.manage(filex_core::SerialProfileService::new(repository.clone()));
             app.manage(SshKeyService::new(repository.clone()));
             app.manage(ProxyProfileService::new(repository.clone()));
             app.manage(CommandHistoryService::new(repository.clone()));
@@ -6582,6 +6601,8 @@ pub fn run() {
             )));
             app.manage(SystemCredentialStore);
             app.manage(LocalTerminalRuntime::default());
+            app.manage(remote_desktop_runtime::RemoteDesktopRuntime::default());
+            app.manage(non_ssh_runtime::NonSshRuntime::default());
             app.manage(SessionRuntime::default());
             app.manage(RemoteJobRuntime::default());
             app.manage(ExternalEditorRuntime::default());
@@ -6791,7 +6812,44 @@ pub fn run() {
             read_remote_job_output,
             cancel_remote_job,
             terminate_remote_job,
-            dismiss_remote_job
+            dismiss_remote_job,
+            remote_desktop_runtime::list_remote_desktop_profiles,
+            remote_desktop_runtime::create_remote_desktop_profile,
+            remote_desktop_runtime::update_remote_desktop_profile,
+            remote_desktop_runtime::delete_remote_desktop_profile,
+            remote_desktop_runtime::probe_remote_desktop,
+            remote_desktop_runtime::connect_remote_desktop,
+            remote_desktop_runtime::send_remote_desktop_input,
+            remote_desktop_runtime::disconnect_remote_desktop,
+            non_ssh_runtime::list_ftp_profiles,
+            non_ssh_runtime::create_ftp_profile,
+            non_ssh_runtime::update_ftp_profile,
+            non_ssh_runtime::delete_ftp_profile,
+            non_ssh_runtime::probe_ftp_profile,
+            non_ssh_runtime::connect_ftp_profile,
+            non_ssh_runtime::list_ftp_directory,
+            non_ssh_runtime::create_ftp_directory,
+            non_ssh_runtime::delete_ftp_entry,
+            non_ssh_runtime::rename_ftp_entry,
+            non_ssh_runtime::download_ftp_file,
+            non_ssh_runtime::upload_ftp_file,
+            non_ssh_runtime::disconnect_ftp_session,
+            non_ssh_runtime::list_telnet_profiles,
+            non_ssh_runtime::create_telnet_profile,
+            non_ssh_runtime::update_telnet_profile,
+            non_ssh_runtime::delete_telnet_profile,
+            non_ssh_runtime::connect_telnet_profile,
+            non_ssh_runtime::write_telnet_input,
+            non_ssh_runtime::resize_telnet,
+            non_ssh_runtime::disconnect_telnet_session,
+            non_ssh_runtime::list_serial_ports,
+            non_ssh_runtime::list_serial_profiles,
+            non_ssh_runtime::create_serial_profile,
+            non_ssh_runtime::update_serial_profile,
+            non_ssh_runtime::delete_serial_profile,
+            non_ssh_runtime::connect_serial_profile,
+            non_ssh_runtime::write_serial_input,
+            non_ssh_runtime::disconnect_serial_session
         ])
         .build(tauri::generate_context!())
         .expect("failed to build FILEX desktop application")
@@ -6908,6 +6966,7 @@ fn quick_connection_profile(input: QuickConnectInput) -> Result<ConnectionProfil
         proxy_jump: None,
         proxy_jump_profile_ids: Vec::new(),
         proxy_profile_id: None,
+        x11_forwarding: None,
     };
     validate_profile(&candidate)?;
     if !valid_quick_host(&candidate.host) {
@@ -6949,6 +7008,7 @@ fn quick_connection_profile(input: QuickConnectInput) -> Result<ConnectionProfil
         proxy_jump: None,
         proxy_jump_profile_ids: Vec::new(),
         proxy_profile_id: None,
+        x11_forwarding: None,
         credential_ref: None,
         state: ConnectionState::Idle,
         latency_ms: None,

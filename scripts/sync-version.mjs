@@ -13,9 +13,15 @@ const workspacePackageNames = [
   'filex-core',
   'filex-credentials',
   'filex-desktop',
+  'filex-ftp',
   'filex-local-terminal',
+  'filex-rdp',
+  'filex-serial',
   'filex-ssh',
   'filex-storage',
+  'filex-telnet',
+  'filex-tls',
+  'filex-vnc',
 ];
 
 const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8'));

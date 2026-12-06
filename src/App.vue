@@ -10,6 +10,8 @@ import PrivateKeyPassphraseDialog from '@/components/dialogs/PrivateKeyPassphras
 import TransferDialog from '@/components/dialogs/TransferDialog.vue';
 import TunnelDialog from '@/components/dialogs/TunnelDialog.vue';
 import LocalTerminalDialog from '@/components/dialogs/LocalTerminalDialog.vue';
+import RemoteDesktopDialog from '@/components/dialogs/RemoteDesktopDialog.vue';
+import ProtocolsDialog from '@/components/dialogs/ProtocolsDialog.vue';
 import OverviewDialog from '@/components/dialogs/OverviewDialog.vue';
 import ElevatedAccessDialog from '@/components/dialogs/ElevatedAccessDialog.vue';
 import KeyAndProxyLibraryDialog from '@/components/dialogs/KeyAndProxyLibraryDialog.vue';
@@ -62,6 +64,8 @@ onMounted(async () => {
   <OverviewDialog v-if="ui.overviewOpen" />
   <QuickConnectDialog v-if="ui.quickConnectOpen" />
   <LocalTerminalDialog v-if="ui.localTerminalDialogOpen" />
+  <RemoteDesktopDialog v-if="ui.remoteDesktopOpen" />
+  <ProtocolsDialog v-if="ui.protocolsOpen" />
   <ElevatedAccessDialog v-if="ui.elevatedAccessSessionId" />
   <KeyAndProxyLibraryDialog v-if="ui.keyProxyLibraryOpen" />
   <AddProfileDialog v-if="ui.addProfileOpen" />

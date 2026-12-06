@@ -1,11 +1,13 @@
 pub mod cli_launch;
 pub mod command_history;
 pub mod key_proxy;
+pub mod multi_protocol;
 pub mod path_bookmarks;
 
 pub use cli_launch::*;
 pub use command_history::*;
 pub use key_proxy::*;
+pub use multi_protocol::*;
 pub use path_bookmarks::*;
 
 use std::collections::{HashMap, HashSet};
@@ -19,8 +21,8 @@ use filex_contracts::{
     KeyboardShortcuts, MonitorState, PortableConnectionProfile, PortableConnectionRouteHop,
     RecordHostTrustInput, RemoteState, SafeSettings, SessionKind, SessionState, SessionSummary,
     SshConfigImportCandidate, SystemMonitorSnapshot, TransferDirection, TransferResumeState,
-    TransferState, TransferTask, TunnelKind, TunnelRule, UpdateConnectionProfileInput,
-    UpdateTunnelRuleInput, capabilities_for_ssh,
+    TransferState, TransferTask, TrustProtocol, TunnelKind, TunnelRule,
+    UpdateConnectionProfileInput, UpdateTunnelRuleInput, X11ForwardingConfig, capabilities_for_ssh,
 };
 
 pub const PORTABLE_PROFILE_EXPORT_MAX_PROFILES: usize = 10_000;
@@ -539,7 +541,9 @@ fn validate_tunnel_rule(
                 .is_some_and(|host| !host.trim().is_empty() && !host.contains(char::is_whitespace))
                 && target_port.is_some_and(|port| port > 0)
         }
-        TunnelKind::Dynamic => target_host.is_none() && target_port.is_none(),
+        TunnelKind::Dynamic | TunnelKind::HttpConnect => {
+            target_host.is_none() && target_port.is_none()
+        }
     };
     if profile_id.trim().is_empty()
         || name.trim().is_empty()
@@ -1186,6 +1190,7 @@ impl ProfileService {
                 authentication_method: profile.authentication_method.clone(),
                 proxy_jump: profile.proxy_jump.clone(),
                 proxy_jump_route,
+                x11_forwarding: profile.x11_forwarding.clone(),
             });
         }
         Ok(ConnectionProfilesExport {
@@ -1225,6 +1230,7 @@ impl ProfileService {
             proxy_jump: normalize_optional(input.proxy_jump),
             proxy_jump_profile_ids: input.proxy_jump_profile_ids,
             proxy_profile_id: normalize_optional(input.proxy_profile_id),
+            x11_forwarding: normalize_x11_forwarding(input.x11_forwarding),
             credential_ref: None,
             state: ConnectionState::Idle,
             latency_ms: None,
@@ -1253,6 +1259,7 @@ impl ProfileService {
             proxy_jump: input.proxy_jump.clone(),
             proxy_jump_profile_ids: input.proxy_jump_profile_ids.clone(),
             proxy_profile_id: input.proxy_profile_id.clone(),
+            x11_forwarding: input.x11_forwarding.clone(),
         })?;
         let existing = self
             .repository
@@ -1288,6 +1295,7 @@ impl ProfileService {
             proxy_jump: normalize_optional(input.proxy_jump),
             proxy_jump_profile_ids: input.proxy_jump_profile_ids,
             proxy_profile_id: normalize_optional(input.proxy_profile_id),
+            x11_forwarding: normalize_x11_forwarding(input.x11_forwarding),
             credential_ref: credential_context_unchanged
                 .then_some(existing.credential_ref)
                 .flatten(),
@@ -1491,7 +1499,31 @@ pub fn validate_profile(input: &CreateConnectionProfileInput) -> Result<(), AppE
             "proxyProfileId",
         ));
     }
+    if let Some(x11) = input.x11_forwarding.as_ref()
+        && let Some(display) = x11
+            .display
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        && (display.len() > 128 || display.chars().any(|c| c.is_control() || c.is_whitespace()))
+    {
+        return Err(validation_error(
+            "profile.x11DisplayInvalid",
+            "x11Forwarding",
+        ));
+    }
     Ok(())
+}
+
+fn normalize_x11_forwarding(config: Option<X11ForwardingConfig>) -> Option<X11ForwardingConfig> {
+    config.and_then(|mut cfg| {
+        cfg.display = normalize_optional(cfg.display);
+        if !cfg.enabled && cfg.display.is_none() && !cfg.single_connection {
+            None
+        } else {
+            Some(cfg)
+        }
+    })
 }
 
 fn validate_jump_profile_ids(
@@ -1548,7 +1580,7 @@ fn profile_is_used_as_jump(profiles: &[ConnectionProfile], target_id: &str) -> b
     })
 }
 
-fn valid_host(host: &str) -> bool {
+pub(crate) fn valid_host(host: &str) -> bool {
     if host.is_empty() || host.len() > 253 || host.chars().any(char::is_whitespace) {
         return false;
     }
@@ -1565,7 +1597,7 @@ fn valid_host(host: &str) -> bool {
         })
 }
 
-fn normalized_group(group: &str) -> String {
+pub(crate) fn normalized_group(group: &str) -> String {
     let trimmed = group.trim();
     if trimmed.is_empty() {
         "未分组".to_owned()
@@ -1574,7 +1606,7 @@ fn normalized_group(group: &str) -> String {
     }
 }
 
-fn normalize_tags(tags: Vec<String>) -> Vec<String> {
+pub(crate) fn normalize_tags(tags: Vec<String>) -> Vec<String> {
     let mut normalized = Vec::new();
     for tag in tags {
         let tag = tag.trim().to_owned();
@@ -1585,7 +1617,7 @@ fn normalize_tags(tags: Vec<String>) -> Vec<String> {
     normalized
 }
 
-fn normalize_optional(value: Option<String>) -> Option<String> {
+pub(crate) fn normalize_optional(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
@@ -1673,6 +1705,24 @@ pub trait HostTrustRepository: Send + Sync {
         port: u16,
         algorithm: &str,
     ) -> Result<Option<HostTrustRecord>, AppError>;
+    fn latest_for_protocol(
+        &self,
+        protocol: TrustProtocol,
+        host: &str,
+        port: u16,
+        algorithm: &str,
+    ) -> Result<Option<HostTrustRecord>, AppError> {
+        if protocol == TrustProtocol::Ssh {
+            self.latest(host, port, algorithm)
+        } else {
+            Ok(self.list()?.into_iter().find(|record| {
+                record.protocol == protocol
+                    && record.host.eq_ignore_ascii_case(host)
+                    && record.port == port
+                    && record.algorithm == algorithm
+            }))
+        }
+    }
     fn insert(&self, record: &HostTrustRecord) -> Result<(), AppError>;
     fn import_many_if_current(
         &self,
@@ -1812,7 +1862,19 @@ impl HostTrustService {
         port: u16,
         algorithm: &str,
     ) -> Result<Option<HostTrustRecord>, AppError> {
-        self.repository.latest(host, port, algorithm)
+        self.repository
+            .latest_for_protocol(TrustProtocol::Ssh, host, port, algorithm)
+    }
+
+    pub fn latest_for_protocol(
+        &self,
+        protocol: TrustProtocol,
+        host: &str,
+        port: u16,
+        algorithm: &str,
+    ) -> Result<Option<HostTrustRecord>, AppError> {
+        self.repository
+            .latest_for_protocol(protocol, host, port, algorithm)
     }
 
     pub fn evaluate(
@@ -1822,7 +1884,21 @@ impl HostTrustService {
         algorithm: &str,
         fingerprint: &str,
     ) -> Result<HostTrustEvaluation, AppError> {
-        let Some(record) = self.repository.latest(host, port, algorithm)? else {
+        self.evaluate_for_protocol(TrustProtocol::Ssh, host, port, algorithm, fingerprint)
+    }
+
+    pub fn evaluate_for_protocol(
+        &self,
+        protocol: TrustProtocol,
+        host: &str,
+        port: u16,
+        algorithm: &str,
+        fingerprint: &str,
+    ) -> Result<HostTrustEvaluation, AppError> {
+        let Some(record) = self
+            .repository
+            .latest_for_protocol(protocol, host, port, algorithm)?
+        else {
             return Ok(HostTrustEvaluation::Unknown);
         };
         if record.fingerprint_sha256 == fingerprint {
@@ -1839,20 +1915,26 @@ impl HostTrustService {
         {
             return Err(validation_error("trust.invalidRecord", "fingerprintSha256"));
         }
-        let existing =
-            self.repository
-                .latest(input.host.trim(), input.port, input.algorithm.trim())?;
+        let existing = self.repository.latest_for_protocol(
+            input.protocol,
+            input.host.trim(),
+            input.port,
+            input.algorithm.trim(),
+        )?;
         let previous_fingerprint_sha256 = existing.as_ref().and_then(|record| {
             (record.fingerprint_sha256 != input.fingerprint_sha256)
                 .then(|| record.fingerprint_sha256.clone())
         });
         let record = HostTrustRecord {
             id: uuid::Uuid::new_v4().to_string(),
+            protocol: input.protocol,
             host: input.host.trim().to_owned(),
             port: input.port,
             algorithm: input.algorithm.trim().to_owned(),
             fingerprint_sha256: input.fingerprint_sha256,
             previous_fingerprint_sha256,
+            cert_subject: normalize_optional(input.cert_subject),
+            cert_not_after: normalize_optional(input.cert_not_after),
             source: input.source,
             first_seen_at: existing.as_ref().map_or_else(
                 || input.observed_at.clone(),
@@ -1951,6 +2033,7 @@ impl HostTrustService {
             }
             records.push(HostTrustRecord {
                 id: uuid::Uuid::new_v4().to_string(),
+                protocol: TrustProtocol::Ssh,
                 host: candidate.host,
                 port: candidate.port,
                 algorithm: candidate.algorithm,
@@ -1958,6 +2041,8 @@ impl HostTrustService {
                 previous_fingerprint_sha256: existing
                     .as_ref()
                     .map(|record| record.fingerprint_sha256.clone()),
+                cert_subject: None,
+                cert_not_after: None,
                 source: filex_contracts::HostTrustSource::ImportedKnownHosts,
                 first_seen_at: existing.as_ref().map_or_else(
                     || input.observed_at.clone(),
@@ -2012,7 +2097,7 @@ fn trust_import_error(code: &str, message_key: &str) -> AppError {
     }
 }
 
-fn validation_error(message_key: &str, field: &str) -> AppError {
+pub(crate) fn validation_error(message_key: &str, field: &str) -> AppError {
     AppError {
         code: "PROFILE_VALIDATION_FAILED".to_owned(),
         message_key: message_key.to_owned(),
@@ -2059,7 +2144,7 @@ fn internal_error(code: &str, message_key: &str) -> AppError {
     }
 }
 
-fn not_found_error(code: &str, message_key: &str) -> AppError {
+pub(crate) fn not_found_error(code: &str, message_key: &str) -> AppError {
     AppError {
         code: code.to_owned(),
         message_key: message_key.to_owned(),
@@ -2144,6 +2229,7 @@ mod tests {
             proxy_jump: None,
             proxy_jump_profile_ids: Vec::new(),
             proxy_profile_id: None,
+            x11_forwarding: None,
         }
     }
 

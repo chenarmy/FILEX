@@ -143,6 +143,7 @@ mod tests {
             proxy_jump: None,
             proxy_jump_profile_ids: Vec::new(),
             proxy_profile_id: None,
+            x11_forwarding: None,
             favorite: false,
             last_used_at: None,
             credential_ref: None,

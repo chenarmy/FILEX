@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Activity,
   Bot,
+  Cable,
   CircleAlert,
   Command,
   Copy,
@@ -13,6 +14,7 @@ import {
   ListChecks,
   Maximize2,
   Minus,
+  Monitor,
   Plus,
   Search,
   Settings,
@@ -135,6 +137,8 @@ function canOpenCommandHistoryViaAltLongPress(): boolean {
     || ui.addProfileOpen
     || ui.quickConnectOpen
     || ui.localTerminalDialogOpen
+    || ui.remoteDesktopOpen
+    || ui.protocolsOpen
     || ui.keyProxyLibraryOpen
     || ui.sshImportOpen
     || ui.transferDialog
@@ -206,6 +210,8 @@ const commandPaletteCommands = computed<CommandPaletteCommand[]>(() => {
   return [
     { id: 'quickConnect', label: t('commands.quickConnect'), shortcut: shortcuts.quickConnect, disabled: sessions.busy || Boolean(sessions.challenge) || Boolean(sessions.passwordProfileId) },
     { id: 'openLocalTerminal', label: t('commands.openLocalTerminal'), disabled: sessions.busy || Boolean(sessions.challenge) || Boolean(sessions.passwordProfileId) },
+    { id: 'openRemoteDesktop', label: t('commands.openRemoteDesktop') },
+    { id: 'openProtocols', label: t('commands.openProtocols') },
     { id: 'openKeyProxyLibrary', label: t('commands.openKeyProxyLibrary') },
     { id: 'newSession', label: t('commands.newSession'), shortcut: shortcuts.newSession, disabled: sessions.busy || Boolean(sessions.challenge) },
     { id: 'closeActiveTab', label: t('commands.closeActiveTab'), shortcut: shortcuts.closeActiveTab, disabled: !activeSession || sessions.busy },
@@ -329,6 +335,14 @@ function runCommand(commandId: CommandPaletteCommandId): void {
     if (!sessions.busy && !sessions.challenge && !sessions.passwordProfileId) {
       ui.openLocalTerminalDialog();
     }
+    return;
+  }
+  if (commandId === 'openRemoteDesktop') {
+    ui.openRemoteDesktop();
+    return;
+  }
+  if (commandId === 'openProtocols') {
+    ui.openProtocols();
     return;
   }
   if (commandId === 'openKeyProxyLibrary') {
@@ -499,6 +513,8 @@ function handleShortcut(event: KeyboardEvent): void {
     || ui.commandHistoryOpen
     || ui.quickConnectOpen
     || ui.localTerminalDialogOpen
+    || ui.remoteDesktopOpen
+    || ui.protocolsOpen
     || ui.keyProxyLibraryOpen
     || ui.sshImportOpen
     || ui.transferDialog
@@ -636,6 +652,28 @@ onBeforeUnmount(() => {
           @click="ui.openLocalTerminalDialog"
         >
           <Terminal :size="15" />
+        </button>
+        <button
+          type="button"
+          class="icon-button"
+          :class="{ active: ui.remoteDesktopOpen }"
+          :aria-pressed="ui.remoteDesktopOpen"
+          :aria-label="t('remoteDesktop.dialogTitle')"
+          :title="t('remoteDesktop.dialogTitle')"
+          @click="ui.openRemoteDesktop"
+        >
+          <Monitor :size="15" />
+        </button>
+        <button
+          type="button"
+          class="icon-button"
+          :class="{ active: ui.protocolsOpen }"
+          :aria-pressed="ui.protocolsOpen"
+          :aria-label="t('protocols.dialogTitle')"
+          :title="t('protocols.dialogTitle')"
+          @click="ui.openProtocols"
+        >
+          <Cable :size="15" />
         </button>
         <span class="toolbar-divider" />
         <button

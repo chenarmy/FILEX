@@ -1,9 +1,11 @@
 pub mod proxy;
+pub mod x11;
 
 pub use proxy::{
     ProxyConnectionSpec, ProxyProtocolKind, connect_via_proxy, inspect_private_key_file,
     probe_proxy_endpoint,
 };
+pub use x11::{X11ForwardingRequest, X11LocalTarget, resolve_local_x11_target};
 
 use std::{
     borrow::Cow,
@@ -45,6 +47,7 @@ const MAX_AGENT_AUTH_ATTEMPTS: usize = 6;
 
 type RemoteForwardRoutes =
     Arc<Mutex<std::collections::HashMap<(String, u32), mpsc::Sender<Channel<client::Msg>>>>>;
+type X11ChannelSlot = Arc<Mutex<Option<mpsc::Sender<Channel<client::Msg>>>>>;
 type DynamicAgentClient = AgentClient<Box<dyn AgentStream + Send + Unpin>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,6 +120,10 @@ pub enum SshError {
     ProxyHandshakeFailed,
     #[error("proxy connection timed out")]
     ProxyTimeout,
+    #[error("X11 forwarding is unavailable")]
+    X11ForwardUnavailable,
+    #[error("X11 authentication cookie was rejected")]
+    X11CookieRejected,
     #[error("SSH transport failed")]
     Transport(#[from] russh::Error),
 }
@@ -149,6 +156,7 @@ struct HostKeyHandler {
     expected: Option<PresentedHostKey>,
     presented: Arc<Mutex<Option<PresentedHostKey>>>,
     remote_forward_routes: RemoteForwardRoutes,
+    x11_channel_slot: X11ChannelSlot,
 }
 
 impl Handler for HostKeyHandler {
@@ -206,17 +214,47 @@ impl Handler for HostKeyHandler {
         }
         Ok(())
     }
+
+    async fn server_channel_open_x11(
+        &mut self,
+        channel: Channel<client::Msg>,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let sender = self
+            .x11_channel_slot
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone());
+        match sender.map(|tx| tx.try_send(channel)) {
+            Some(Ok(())) => reply.accept().await,
+            Some(Err(mpsc::error::TrySendError::Full(_))) => {
+                reply.reject(ChannelOpenFailure::ResourceShortage).await;
+            }
+            _ => {
+                reply
+                    .reject(ChannelOpenFailure::AdministrativelyProhibited)
+                    .await;
+            }
+        }
+        Ok(())
+    }
 }
 
 pub struct ConnectedSshSession {
     handle: client::Handle<HostKeyHandler>,
     remote_forward_routes: RemoteForwardRoutes,
+    x11_channel_slot: X11ChannelSlot,
+    x11_dispatcher: Mutex<Option<tokio::task::JoinHandle<()>>>,
     connect_timeout: Duration,
 }
 
 pub struct ProbedSshHandle {
     handle: client::Handle<HostKeyHandler>,
     remote_forward_routes: RemoteForwardRoutes,
+    x11_channel_slot: X11ChannelSlot,
     presented: PresentedHostKey,
     connect_timeout: Duration,
 }
@@ -256,6 +294,8 @@ impl ProbedSshHandle {
         Ok(ConnectedSshSession {
             handle: self.handle,
             remote_forward_routes: self.remote_forward_routes,
+            x11_channel_slot: self.x11_channel_slot,
+            x11_dispatcher: Mutex::new(None),
             connect_timeout: self.connect_timeout,
         })
     }
@@ -293,6 +333,8 @@ impl ProbedSshHandle {
         Ok(ConnectedSshSession {
             handle: self.handle,
             remote_forward_routes: self.remote_forward_routes,
+            x11_channel_slot: self.x11_channel_slot,
+            x11_dispatcher: Mutex::new(None),
             connect_timeout: self.connect_timeout,
         })
     }
@@ -629,10 +671,49 @@ impl ConnectedSshSession {
         columns: u32,
         rows: u32,
     ) -> Result<(TerminalInput, TerminalOutput), SshError> {
+        self.open_terminal_with_x11(columns, rows, None).await
+    }
+
+    pub async fn open_terminal_with_x11(
+        &self,
+        columns: u32,
+        rows: u32,
+        x11: Option<X11ForwardingRequest>,
+    ) -> Result<(TerminalInput, TerminalOutput), SshError> {
         let channel = self.handle.channel_open_session().await?;
         channel
             .request_pty(true, "xterm-256color", columns, rows, 0, 0, &[])
             .await?;
+        if let Some(x11_request) = x11 {
+            let local_target = x11::resolve_local_x11_target(x11_request.display.as_deref())?;
+            let (cookie_hex, cookie_raw) = x11::generate_spoofed_cookie()?;
+            let (tx, rx) = mpsc::channel(x11::X11_MAX_CONCURRENT_CHANNELS);
+            if let Ok(mut slot) = self.x11_channel_slot.lock() {
+                *slot = Some(tx);
+            }
+            if let Err(error) = channel
+                .request_x11(
+                    true,
+                    x11_request.single_connection,
+                    "MIT-MAGIC-COOKIE-1",
+                    cookie_hex,
+                    0,
+                )
+                .await
+            {
+                if let Ok(mut slot) = self.x11_channel_slot.lock() {
+                    *slot = None;
+                }
+                let _ = error;
+            } else {
+                let dispatcher = x11::spawn_x11_forward_dispatcher(rx, local_target, cookie_raw);
+                if let Ok(mut guard) = self.x11_dispatcher.lock() {
+                    if let Some(previous) = guard.replace(dispatcher) {
+                        previous.abort();
+                    }
+                }
+            }
+        }
         // Best-effort color/UTF-8 locale hints; restricted OpenSSH AcceptEnv hosts may ignore SetEnv.
         let _ = channel.set_env(false, "COLORTERM", "truecolor").await;
         let _ = channel.set_env(false, "LANG", "C.UTF-8").await;
@@ -827,6 +908,14 @@ impl ConnectedSshSession {
     }
 
     pub async fn disconnect(&self) -> Result<(), SshError> {
+        if let Ok(mut slot) = self.x11_channel_slot.lock() {
+            *slot = None;
+        }
+        if let Ok(mut guard) = self.x11_dispatcher.lock()
+            && let Some(handle) = guard.take()
+        {
+            handle.abort();
+        }
         self.handle
             .disconnect(Disconnect::ByApplication, "FILEX session closed", "en")
             .await?;
@@ -892,6 +981,7 @@ impl RusshEngine {
             expected: None,
             presented: presented.clone(),
             remote_forward_routes: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            x11_channel_slot: Arc::new(Mutex::new(None)),
         };
         let handle = tokio::time::timeout(
             self.connect_timeout,
@@ -913,10 +1003,12 @@ impl RusshEngine {
     ) -> Result<ProbedSshHandle, SshError> {
         let presented = Arc::new(Mutex::new(None));
         let remote_forward_routes = Arc::new(Mutex::new(std::collections::HashMap::new()));
+        let x11_channel_slot = Arc::new(Mutex::new(None));
         let handler = HostKeyHandler {
             expected: None,
             presented: presented.clone(),
             remote_forward_routes: remote_forward_routes.clone(),
+            x11_channel_slot: x11_channel_slot.clone(),
         };
         let handle = tokio::time::timeout(
             self.connect_timeout,
@@ -937,6 +1029,7 @@ impl RusshEngine {
         Ok(ProbedSshHandle {
             handle,
             remote_forward_routes,
+            x11_channel_slot,
             presented: host_key,
             connect_timeout: self.connect_timeout,
         })
@@ -951,6 +1044,7 @@ impl RusshEngine {
             expected: None,
             presented: presented.clone(),
             remote_forward_routes: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            x11_channel_slot: Arc::new(Mutex::new(None)),
         };
         let handle = tokio::time::timeout(
             self.connect_timeout,
@@ -988,7 +1082,7 @@ impl RusshEngine {
         password: &str,
         expected_host_key: PresentedHostKey,
     ) -> Result<ConnectedSshSession, SshError> {
-        let (mut handle, remote_forward_routes) =
+        let (mut handle, remote_forward_routes, x11_channel_slot) =
             self.open_handle(host, port, expected_host_key).await?;
         if !self
             .authenticate_password_or_none(&mut handle, username, password)
@@ -1006,6 +1100,8 @@ impl RusshEngine {
         Ok(ConnectedSshSession {
             handle,
             remote_forward_routes,
+            x11_channel_slot,
+            x11_dispatcher: Mutex::new(None),
             connect_timeout: self.connect_timeout,
         })
     }
@@ -1020,7 +1116,7 @@ impl RusshEngine {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let (mut handle, remote_forward_routes) =
+        let (mut handle, remote_forward_routes, x11_channel_slot) =
             self.open_handle_stream(stream, expected_host_key).await?;
         if !self
             .authenticate_password_or_none(&mut handle, username, password)
@@ -1038,6 +1134,8 @@ impl RusshEngine {
         Ok(ConnectedSshSession {
             handle,
             remote_forward_routes,
+            x11_channel_slot,
+            x11_dispatcher: Mutex::new(None),
             connect_timeout: self.connect_timeout,
         })
     }
@@ -1088,7 +1186,7 @@ impl RusshEngine {
         key: PreparedPrivateKey,
         expected_host_key: PresentedHostKey,
     ) -> Result<ConnectedSshSession, SshError> {
-        let (mut handle, remote_forward_routes) =
+        let (mut handle, remote_forward_routes, x11_channel_slot) =
             self.open_handle(host, port, expected_host_key).await?;
         let rsa_hash = tokio::time::timeout(self.connect_timeout, handle.best_supported_rsa_hash())
             .await
@@ -1116,6 +1214,8 @@ impl RusshEngine {
         Ok(ConnectedSshSession {
             handle,
             remote_forward_routes,
+            x11_channel_slot,
+            x11_dispatcher: Mutex::new(None),
             connect_timeout: self.connect_timeout,
         })
     }
@@ -1130,7 +1230,7 @@ impl RusshEngine {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let (mut handle, remote_forward_routes) =
+        let (mut handle, remote_forward_routes, x11_channel_slot) =
             self.open_handle_stream(stream, expected_host_key).await?;
         let rsa_hash = tokio::time::timeout(self.connect_timeout, handle.best_supported_rsa_hash())
             .await
@@ -1158,6 +1258,8 @@ impl RusshEngine {
         Ok(ConnectedSshSession {
             handle,
             remote_forward_routes,
+            x11_channel_slot,
+            x11_dispatcher: Mutex::new(None),
             connect_timeout: self.connect_timeout,
         })
     }
@@ -1169,7 +1271,7 @@ impl RusshEngine {
         username: &str,
         expected_host_key: PresentedHostKey,
     ) -> Result<ConnectedSshSession, SshError> {
-        let (mut handle, remote_forward_routes) =
+        let (mut handle, remote_forward_routes, x11_channel_slot) =
             self.open_handle(host, port, expected_host_key).await?;
         let auth_result = match tokio::time::timeout(
             self.connect_timeout,
@@ -1195,6 +1297,8 @@ impl RusshEngine {
         Ok(ConnectedSshSession {
             handle,
             remote_forward_routes,
+            x11_channel_slot,
+            x11_dispatcher: Mutex::new(None),
             connect_timeout: self.connect_timeout,
         })
     }
@@ -1208,7 +1312,7 @@ impl RusshEngine {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let (mut handle, remote_forward_routes) =
+        let (mut handle, remote_forward_routes, x11_channel_slot) =
             self.open_handle_stream(stream, expected_host_key).await?;
         let auth_result = match tokio::time::timeout(
             self.connect_timeout,
@@ -1234,6 +1338,8 @@ impl RusshEngine {
         Ok(ConnectedSshSession {
             handle,
             remote_forward_routes,
+            x11_channel_slot,
+            x11_dispatcher: Mutex::new(None),
             connect_timeout: self.connect_timeout,
         })
     }
@@ -1243,13 +1349,22 @@ impl RusshEngine {
         host: &str,
         port: u16,
         expected_host_key: PresentedHostKey,
-    ) -> Result<(client::Handle<HostKeyHandler>, RemoteForwardRoutes), SshError> {
+    ) -> Result<
+        (
+            client::Handle<HostKeyHandler>,
+            RemoteForwardRoutes,
+            X11ChannelSlot,
+        ),
+        SshError,
+    > {
         let presented = Arc::new(Mutex::new(None));
         let remote_forward_routes = Arc::new(Mutex::new(std::collections::HashMap::new()));
+        let x11_channel_slot = Arc::new(Mutex::new(None));
         let handler = HostKeyHandler {
             expected: Some(expected_host_key.clone()),
             presented: presented.clone(),
             remote_forward_routes: remote_forward_routes.clone(),
+            x11_channel_slot: x11_channel_slot.clone(),
         };
         let connect_result = tokio::time::timeout(
             self.connect_timeout,
@@ -1271,23 +1386,32 @@ impl RusshEngine {
                 return Err(SshError::Transport(error));
             }
         };
-        Ok((handle, remote_forward_routes))
+        Ok((handle, remote_forward_routes, x11_channel_slot))
     }
 
     async fn open_handle_stream<S>(
         &self,
         stream: S,
         expected_host_key: PresentedHostKey,
-    ) -> Result<(client::Handle<HostKeyHandler>, RemoteForwardRoutes), SshError>
+    ) -> Result<
+        (
+            client::Handle<HostKeyHandler>,
+            RemoteForwardRoutes,
+            X11ChannelSlot,
+        ),
+        SshError,
+    >
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
         let presented = Arc::new(Mutex::new(None));
         let remote_forward_routes = Arc::new(Mutex::new(std::collections::HashMap::new()));
+        let x11_channel_slot = Arc::new(Mutex::new(None));
         let handler = HostKeyHandler {
             expected: Some(expected_host_key.clone()),
             presented: presented.clone(),
             remote_forward_routes: remote_forward_routes.clone(),
+            x11_channel_slot: x11_channel_slot.clone(),
         };
         let connect_result = tokio::time::timeout(
             self.connect_timeout,
@@ -1305,7 +1429,7 @@ impl RusshEngine {
                 return Err(SshError::Transport(error));
             }
         };
-        Ok((handle, remote_forward_routes))
+        Ok((handle, remote_forward_routes, x11_channel_slot))
     }
 }
 

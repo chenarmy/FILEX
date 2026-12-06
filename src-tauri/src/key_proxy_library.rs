@@ -513,6 +513,7 @@ mod tests {
             proxy_jump: None,
             proxy_jump_profile_ids: Vec::new(),
             proxy_profile_id: Some("proxy-1".to_owned()),
+            x11_forwarding: None,
             credential_ref: None,
             state: ConnectionState::Idle,
             latency_ms: None,

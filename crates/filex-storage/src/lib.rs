@@ -1,5 +1,6 @@
 mod command_history;
 mod key_proxy;
+mod multi_protocol;
 mod path_bookmarks;
 
 use std::{
@@ -13,7 +14,8 @@ use std::{
 use filex_contracts::{
     AppError, AuthenticationMethod, ConflictPolicy, ConnectionProfile, ConnectionState,
     EnvironmentKind, HostTrustRecord, HostTrustSource, RemoteState, SafeSettings,
-    TransferDirection, TransferResumeState, TransferState, TransferTask, TunnelKind, TunnelRule,
+    TransferDirection, TransferResumeState, TransferState, TransferTask, TrustProtocol, TunnelKind,
+    TunnelRule, X11ForwardingConfig,
 };
 use filex_core::{
     HostTrustImportExpectation, HostTrustRepository, ProfileRepository, SettingsRepository,
@@ -317,6 +319,129 @@ const MIGRATIONS: &[Migration] = &[
                 ON transfer_tasks(state, created_at_ms);
         "#,
     },
+    Migration {
+        version: 13,
+        sql: r#"
+            ALTER TABLE connection_profiles
+                ADD COLUMN x11_forwarding_json TEXT;
+
+            ALTER TABLE host_trust_records
+                ADD COLUMN protocol TEXT NOT NULL DEFAULT 'ssh'
+                CHECK (protocol IN ('ssh', 'vnc_tls', 'rdp_tls', 'ftps_tls'));
+            ALTER TABLE host_trust_records
+                ADD COLUMN cert_subject TEXT;
+            ALTER TABLE host_trust_records
+                ADD COLUMN cert_not_after TEXT;
+
+            CREATE INDEX host_trust_protocol_endpoint
+                ON host_trust_records(protocol, host COLLATE NOCASE, port, algorithm, last_seen_at DESC);
+
+            ALTER TABLE tunnel_rules RENAME TO tunnel_rules_v12;
+            CREATE TABLE tunnel_rules (
+                id TEXT PRIMARY KEY NOT NULL,
+                profile_id TEXT NOT NULL REFERENCES connection_profiles(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK (kind IN ('local', 'dynamic', 'http_connect', 'remote')),
+                bind_host TEXT NOT NULL,
+                bind_port INTEGER NOT NULL CHECK (bind_port BETWEEN 0 AND 65535),
+                target_host TEXT,
+                target_port INTEGER CHECK (target_port IS NULL OR target_port BETWEEN 1 AND 65535),
+                auto_start INTEGER NOT NULL DEFAULT 0 CHECK (auto_start IN (0, 1)),
+                CHECK ((kind IN ('local', 'remote') AND target_host IS NOT NULL AND target_port IS NOT NULL)
+                    OR (kind IN ('dynamic', 'http_connect') AND target_host IS NULL AND target_port IS NULL))
+            );
+            INSERT INTO tunnel_rules (id, profile_id, name, kind, bind_host, bind_port, target_host, target_port, auto_start)
+            SELECT id, profile_id, name, kind, bind_host, bind_port, target_host, target_port, auto_start
+            FROM tunnel_rules_v12;
+            DROP TABLE tunnel_rules_v12;
+            CREATE INDEX tunnel_rules_profile_name
+                ON tunnel_rules(profile_id, name COLLATE NOCASE);
+
+            CREATE TABLE remote_desktop_profiles (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                group_name TEXT NOT NULL DEFAULT '未分组',
+                protocol TEXT NOT NULL CHECK (protocol IN ('vnc', 'rdp')),
+                host TEXT NOT NULL,
+                port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+                username TEXT NOT NULL DEFAULT '',
+                domain TEXT,
+                ssh_relay_profile_id TEXT REFERENCES connection_profiles(id) ON DELETE SET NULL,
+                proxy_profile_id TEXT REFERENCES proxy_profiles(id) ON DELETE SET NULL,
+                allow_insecure_direct INTEGER NOT NULL DEFAULT 0 CHECK (allow_insecure_direct IN (0, 1)),
+                clipboard_sync INTEGER NOT NULL DEFAULT 0 CHECK (clipboard_sync IN (0, 1)),
+                width INTEGER NOT NULL DEFAULT 1280 CHECK (width BETWEEN 320 AND 4096),
+                height INTEGER NOT NULL DEFAULT 800 CHECK (height BETWEEN 240 AND 4096),
+                credential_ref TEXT,
+                favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)),
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX remote_desktop_profiles_name
+                ON remote_desktop_profiles(protocol, name COLLATE NOCASE);
+
+            CREATE TABLE ftp_profiles (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                group_name TEXT NOT NULL DEFAULT '未分组',
+                host TEXT NOT NULL,
+                port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+                username TEXT NOT NULL,
+                security_mode TEXT NOT NULL DEFAULT 'explicit_tls'
+                    CHECK (security_mode IN ('explicit_tls', 'implicit_tls', 'plain_insecure')),
+                passive_mode INTEGER NOT NULL DEFAULT 1 CHECK (passive_mode IN (0, 1)),
+                proxy_profile_id TEXT REFERENCES proxy_profiles(id) ON DELETE SET NULL,
+                credential_ref TEXT,
+                favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)),
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX ftp_profiles_name
+                ON ftp_profiles(name COLLATE NOCASE);
+
+            CREATE TABLE telnet_profiles (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                group_name TEXT NOT NULL DEFAULT '未分组',
+                host TEXT NOT NULL,
+                port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+                proxy_profile_id TEXT REFERENCES proxy_profiles(id) ON DELETE SET NULL,
+                terminal_type TEXT NOT NULL DEFAULT 'xterm-256color',
+                encoding TEXT NOT NULL DEFAULT 'utf-8',
+                favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)),
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX telnet_profiles_name
+                ON telnet_profiles(name COLLATE NOCASE);
+
+            CREATE TABLE serial_profiles (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                group_name TEXT NOT NULL DEFAULT '未分组',
+                port_name TEXT NOT NULL,
+                baud_rate INTEGER NOT NULL CHECK (baud_rate BETWEEN 300 AND 4000000),
+                data_bits TEXT NOT NULL DEFAULT 'eight' CHECK (data_bits IN ('five', 'six', 'seven', 'eight')),
+                stop_bits TEXT NOT NULL DEFAULT 'one' CHECK (stop_bits IN ('one', 'two')),
+                parity TEXT NOT NULL DEFAULT 'none' CHECK (parity IN ('none', 'odd', 'even')),
+                flow_control TEXT NOT NULL DEFAULT 'none' CHECK (flow_control IN ('none', 'hardware', 'software')),
+                encoding TEXT NOT NULL DEFAULT 'utf-8',
+                favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)),
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX serial_profiles_name
+                ON serial_profiles(name COLLATE NOCASE);
+        "#,
+    },
 ];
 
 pub struct SqliteProfileRepository {
@@ -605,7 +730,7 @@ impl ProfileRepository for SqliteProfileRepository {
             .prepare(
                 r#"SELECT id, name, group_name, host, port, username, environment, favorite,
                           credential_ref, last_used_at, authentication_method, identity_file,
-                          proxy_jump, key_id, proxy_profile_id
+                          proxy_jump, key_id, proxy_profile_id, x11_forwarding_json
                    FROM connection_profiles
                    WHERE workspace_id = ?1
                    ORDER BY favorite DESC, name COLLATE NOCASE"#,
@@ -615,6 +740,18 @@ impl ProfileRepository for SqliteProfileRepository {
         let rows = statement
             .query_map([DEFAULT_WORKSPACE_ID], |row| {
                 let environment: String = row.get(6)?;
+                let x11_json: Option<String> = row.get(15)?;
+                let x11_forwarding = x11_json
+                    .map(|raw| {
+                        serde_json::from_str::<X11ForwardingConfig>(&raw).map_err(|error| {
+                            rusqlite::Error::FromSqlConversionFailure(
+                                15,
+                                Type::Text,
+                                Box::new(error),
+                            )
+                        })
+                    })
+                    .transpose()?;
                 Ok(ConnectionProfile {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -631,6 +768,7 @@ impl ProfileRepository for SqliteProfileRepository {
                     proxy_jump: row.get(12)?,
                     proxy_jump_profile_ids: Vec::new(),
                     proxy_profile_id: row.get(14)?,
+                    x11_forwarding,
                     credential_ref: row.get(8)?,
                     state: ConnectionState::Idle,
                     latency_ms: None,
@@ -701,13 +839,19 @@ impl ProfileRepository for SqliteProfileRepository {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| storage_error("PROFILE_WRITE_FAILED"))?;
+        let x11_forwarding_json = profile
+            .x11_forwarding
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|_| storage_error("PROFILE_WRITE_FAILED"))?;
         transaction
             .execute(
                 r#"INSERT INTO connection_profiles (
                        id, workspace_id, name, group_name, host, port, username, environment,
                        favorite, credential_ref, last_used_at, authentication_method,
-                       identity_file, proxy_jump, key_id, proxy_profile_id
-                   ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"#,
+                       identity_file, proxy_jump, key_id, proxy_profile_id, x11_forwarding_json
+                   ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)"#,
                 params![
                     profile.id,
                     DEFAULT_WORKSPACE_ID,
@@ -725,6 +869,7 @@ impl ProfileRepository for SqliteProfileRepository {
                     profile.proxy_jump,
                     profile.key_id,
                     profile.proxy_profile_id,
+                    x11_forwarding_json,
                 ],
             )
             .map_err(|_| storage_error("PROFILE_WRITE_FAILED"))?;
@@ -757,13 +902,19 @@ impl ProfileRepository for SqliteProfileRepository {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| storage_error("PROFILE_WRITE_FAILED"))?;
+        let x11_forwarding_json = profile
+            .x11_forwarding
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|_| storage_error("PROFILE_WRITE_FAILED"))?;
         let changed = transaction
             .execute(
                 r#"UPDATE connection_profiles SET
                        name = ?2, group_name = ?3, host = ?4, port = ?5, username = ?6,
                        environment = ?7, favorite = ?8, credential_ref = ?9,
                        authentication_method = ?10, identity_file = ?11, proxy_jump = ?12,
-                       key_id = ?13, proxy_profile_id = ?14,
+                       key_id = ?13, proxy_profile_id = ?14, x11_forwarding_json = ?15,
                        updated_at = CURRENT_TIMESTAMP
                    WHERE id = ?1"#,
                 params![
@@ -781,6 +932,7 @@ impl ProfileRepository for SqliteProfileRepository {
                     profile.proxy_jump,
                     profile.key_id,
                     profile.proxy_profile_id,
+                    x11_forwarding_json,
                 ],
             )
             .map_err(|_| storage_error("PROFILE_WRITE_FAILED"))?;
@@ -868,8 +1020,9 @@ impl HostTrustRepository for SqliteProfileRepository {
             .map_err(|_| storage_error("DATABASE_LOCK_FAILED"))?;
         let mut statement = connection
             .prepare(
-                r#"SELECT id, host, port, algorithm, fingerprint_sha256,
-                          previous_fingerprint_sha256, source, first_seen_at, last_seen_at
+                r#"SELECT id, protocol, host, port, algorithm, fingerprint_sha256,
+                          previous_fingerprint_sha256, cert_subject, cert_not_after,
+                          source, first_seen_at, last_seen_at
                    FROM host_trust_records
                    ORDER BY last_seen_at DESC, rowid DESC"#,
             )
@@ -887,22 +1040,38 @@ impl HostTrustRepository for SqliteProfileRepository {
         port: u16,
         algorithm: &str,
     ) -> Result<Option<HostTrustRecord>, AppError> {
+        self.latest_for_protocol(TrustProtocol::Ssh, host, port, algorithm)
+    }
+
+    fn latest_for_protocol(
+        &self,
+        protocol: TrustProtocol,
+        host: &str,
+        port: u16,
+        algorithm: &str,
+    ) -> Result<Option<HostTrustRecord>, AppError> {
         let connection = self
             .connection
             .lock()
             .map_err(|_| storage_error("DATABASE_LOCK_FAILED"))?;
         let mut statement = connection
             .prepare(
-                r#"SELECT id, host, port, algorithm, fingerprint_sha256,
-                          previous_fingerprint_sha256, source, first_seen_at, last_seen_at
+                r#"SELECT id, protocol, host, port, algorithm, fingerprint_sha256,
+                          previous_fingerprint_sha256, cert_subject, cert_not_after,
+                          source, first_seen_at, last_seen_at
                    FROM host_trust_records
-                   WHERE host = ?1 COLLATE NOCASE AND port = ?2 AND algorithm = ?3
+                   WHERE protocol = ?1 AND host = ?2 COLLATE NOCASE AND port = ?3 AND algorithm = ?4
                    ORDER BY last_seen_at DESC, rowid DESC
                    LIMIT 1"#,
             )
             .map_err(|_| storage_error("TRUST_QUERY_FAILED"))?;
         let mut rows = statement
-            .query(params![host, port, algorithm])
+            .query(params![
+                trust_protocol_name(protocol),
+                host,
+                port,
+                algorithm
+            ])
             .map_err(|_| storage_error("TRUST_QUERY_FAILED"))?;
         match rows
             .next()
@@ -923,16 +1092,20 @@ impl HostTrustRepository for SqliteProfileRepository {
         connection
             .execute(
                 r#"INSERT INTO host_trust_records (
-                       id, host, port, algorithm, fingerprint_sha256,
-                       previous_fingerprint_sha256, source, first_seen_at, last_seen_at
-                   ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"#,
+                       id, protocol, host, port, algorithm, fingerprint_sha256,
+                       previous_fingerprint_sha256, cert_subject, cert_not_after,
+                       source, first_seen_at, last_seen_at
+                   ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)"#,
                 params![
                     record.id,
+                    trust_protocol_name(record.protocol),
                     record.host,
                     record.port,
                     record.algorithm,
                     record.fingerprint_sha256,
                     record.previous_fingerprint_sha256,
+                    record.cert_subject,
+                    record.cert_not_after,
                     trust_source_name(&record.source),
                     record.first_seen_at,
                     record.last_seen_at,
@@ -958,7 +1131,7 @@ impl HostTrustRepository for SqliteProfileRepository {
             .prepare(
                 r#"SELECT fingerprint_sha256
                    FROM host_trust_records
-                   WHERE host = ?1 COLLATE NOCASE AND port = ?2 AND algorithm = ?3
+                   WHERE protocol = 'ssh' AND host = ?1 COLLATE NOCASE AND port = ?2 AND algorithm = ?3
                    ORDER BY last_seen_at DESC, rowid DESC
                    LIMIT 1"#,
             )
@@ -981,16 +1154,20 @@ impl HostTrustRepository for SqliteProfileRepository {
             transaction
                 .execute(
                     r#"INSERT INTO host_trust_records (
-                           id, host, port, algorithm, fingerprint_sha256,
-                           previous_fingerprint_sha256, source, first_seen_at, last_seen_at
-                       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"#,
+                           id, protocol, host, port, algorithm, fingerprint_sha256,
+                           previous_fingerprint_sha256, cert_subject, cert_not_after,
+                           source, first_seen_at, last_seen_at
+                       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)"#,
                     params![
                         record.id,
+                        trust_protocol_name(record.protocol),
                         record.host,
                         record.port,
                         record.algorithm,
                         record.fingerprint_sha256,
                         record.previous_fingerprint_sha256,
+                        record.cert_subject,
+                        record.cert_not_after,
                         trust_source_name(&record.source),
                         record.first_seen_at,
                         record.last_seen_at,
@@ -1259,6 +1436,7 @@ fn tunnel_kind_name(kind: &TunnelKind) -> &'static str {
     match kind {
         TunnelKind::Local => "local",
         TunnelKind::Dynamic => "dynamic",
+        TunnelKind::HttpConnect => "http_connect",
         TunnelKind::Remote => "remote",
     }
 }
@@ -1267,7 +1445,27 @@ fn parse_tunnel_kind(index: usize, value: String) -> rusqlite::Result<TunnelKind
     match value.as_str() {
         "local" => Ok(TunnelKind::Local),
         "dynamic" => Ok(TunnelKind::Dynamic),
+        "http_connect" => Ok(TunnelKind::HttpConnect),
         "remote" => Ok(TunnelKind::Remote),
+        _ => Err(rusqlite::Error::InvalidColumnType(index, value, Type::Text)),
+    }
+}
+
+fn trust_protocol_name(protocol: TrustProtocol) -> &'static str {
+    match protocol {
+        TrustProtocol::Ssh => "ssh",
+        TrustProtocol::VncTls => "vnc_tls",
+        TrustProtocol::RdpTls => "rdp_tls",
+        TrustProtocol::FtpsTls => "ftps_tls",
+    }
+}
+
+fn parse_trust_protocol(index: usize, value: String) -> rusqlite::Result<TrustProtocol> {
+    match value.as_str() {
+        "ssh" => Ok(TrustProtocol::Ssh),
+        "vnc_tls" => Ok(TrustProtocol::VncTls),
+        "rdp_tls" => Ok(TrustProtocol::RdpTls),
+        "ftps_tls" => Ok(TrustProtocol::FtpsTls),
         _ => Err(rusqlite::Error::InvalidColumnType(index, value, Type::Text)),
     }
 }
@@ -1275,14 +1473,17 @@ fn parse_tunnel_kind(index: usize, value: String) -> rusqlite::Result<TunnelKind
 fn map_trust_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<HostTrustRecord> {
     Ok(HostTrustRecord {
         id: row.get(0)?,
-        host: row.get(1)?,
-        port: row.get(2)?,
-        algorithm: row.get(3)?,
-        fingerprint_sha256: row.get(4)?,
-        previous_fingerprint_sha256: row.get(5)?,
-        source: parse_trust_source(6, row.get(6)?)?,
-        first_seen_at: row.get(7)?,
-        last_seen_at: row.get(8)?,
+        protocol: parse_trust_protocol(1, row.get(1)?)?,
+        host: row.get(2)?,
+        port: row.get(3)?,
+        algorithm: row.get(4)?,
+        fingerprint_sha256: row.get(5)?,
+        previous_fingerprint_sha256: row.get(6)?,
+        cert_subject: row.get(7)?,
+        cert_not_after: row.get(8)?,
+        source: parse_trust_source(9, row.get(9)?)?,
+        first_seen_at: row.get(10)?,
+        last_seen_at: row.get(11)?,
     })
 }
 
@@ -1631,6 +1832,7 @@ mod tests {
             proxy_jump: None,
             proxy_jump_profile_ids: Vec::new(),
             proxy_profile_id: None,
+            x11_forwarding: None,
         }
     }
 
@@ -1731,10 +1933,13 @@ mod tests {
         );
         trust
             .record(RecordHostTrustInput {
+                protocol: filex_contracts::TrustProtocol::Ssh,
                 host: "example.internal".to_owned(),
                 port: 22,
                 algorithm: "ssh-ed25519".to_owned(),
                 fingerprint_sha256: "SHA256:first".to_owned(),
+                cert_subject: None,
+                cert_not_after: None,
                 source: HostTrustSource::FilexDecision,
                 observed_at: "2026-11-01T13:00:00Z".to_owned(),
             })
@@ -1747,10 +1952,13 @@ mod tests {
         );
         trust
             .record(RecordHostTrustInput {
+                protocol: filex_contracts::TrustProtocol::Ssh,
                 host: "example.internal".to_owned(),
                 port: 22,
                 algorithm: "ssh-ed25519".to_owned(),
                 fingerprint_sha256: "SHA256:second".to_owned(),
+                cert_subject: None,
+                cert_not_after: None,
                 source: HostTrustSource::FilexDecision,
                 observed_at: "2026-11-02T13:00:00Z".to_owned(),
             })
@@ -1788,6 +1996,7 @@ mod tests {
                     proxy_jump: Some("bastion".to_owned()),
                     proxy_jump_profile_ids: Vec::new(),
                     proxy_profile_id: None,
+                    x11_forwarding: None,
                 },
             )
             .expect("profile is updated");
@@ -2137,6 +2346,224 @@ mod tests {
         assert_eq!(
             recovered[0].destination_remote_path.as_deref(),
             Some("/backups/app.tar.zst")
+        );
+    }
+
+    #[test]
+    fn phase7_and_phase8_schema_persists_tunnels_x11_multi_protocol_trust_and_profiles() {
+        use filex_contracts::{
+            CreateFtpProfileInput, CreateRemoteDesktopProfileInput, CreateSerialProfileInput,
+            CreateTelnetProfileInput, CreateTunnelRuleInput, FtpSecurityMode,
+            RemoteDesktopProtocol, SerialDataBits, SerialFlowControl, SerialParity, SerialStopBits,
+            TrustProtocol, TunnelKind, X11ForwardingConfig,
+        };
+        use filex_core::{
+            FtpProfileService, RemoteDesktopProfileService, SerialProfileService,
+            TelnetProfileService, TunnelRuleService,
+        };
+
+        let directory = tempfile::tempdir().expect("tempdir");
+        let database_path = directory.path().join("phase78.sqlite3");
+
+        let ssh_id;
+        {
+            let repo =
+                Arc::new(SqliteProfileRepository::open(&database_path).expect("database opens"));
+            let profiles = ProfileService::new(repo.clone());
+            let mut ssh_in = input();
+            ssh_in.x11_forwarding = Some(X11ForwardingConfig {
+                enabled: true,
+                display: Some(":1".to_owned()),
+                single_connection: true,
+            });
+            let ssh = profiles.create(ssh_in).expect("ssh profile with x11");
+            ssh_id = ssh.id.clone();
+
+            let tunnels = TunnelRuleService::new(repo.clone());
+            let rule = tunnels
+                .create(CreateTunnelRuleInput {
+                    profile_id: ssh_id.clone(),
+                    name: "Local HTTP CONNECT".to_owned(),
+                    kind: TunnelKind::HttpConnect,
+                    bind_host: "127.0.0.1".to_owned(),
+                    bind_port: 8118,
+                    target_host: None,
+                    target_port: None,
+                    auto_start: true,
+                })
+                .expect("http_connect tunnel rule created");
+            assert_eq!(rule.kind, TunnelKind::HttpConnect);
+
+            let trust = HostTrustService::new(repo.clone());
+            for (proto, port, fp) in [
+                (TrustProtocol::VncTls, 5900, "SHA256:vnc1"),
+                (TrustProtocol::RdpTls, 3389, "SHA256:rdp1"),
+                (TrustProtocol::FtpsTls, 21, "SHA256:ftps1"),
+            ] {
+                assert_eq!(
+                    trust
+                        .evaluate_for_protocol(proto, "desk.internal", port, "x509-rsa", fp)
+                        .expect("eval unknown"),
+                    HostTrustEvaluation::Unknown
+                );
+                trust
+                    .record(RecordHostTrustInput {
+                        protocol: proto,
+                        host: "desk.internal".to_owned(),
+                        port,
+                        algorithm: "x509-rsa".to_owned(),
+                        fingerprint_sha256: fp.to_owned(),
+                        cert_subject: Some("desk.internal".to_owned()),
+                        cert_not_after: Some("2028-01-01T00:00:00Z".to_owned()),
+                        source: HostTrustSource::FilexDecision,
+                        observed_at: "2026-12-06T00:00:00Z".to_owned(),
+                    })
+                    .expect("trust recorded");
+                assert_eq!(
+                    trust
+                        .evaluate_for_protocol(proto, "desk.internal", port, "x509-rsa", fp)
+                        .expect("eval trusted"),
+                    HostTrustEvaluation::Trusted
+                );
+            }
+
+            let rd = RemoteDesktopProfileService::new(repo.clone());
+            rd.create(CreateRemoteDesktopProfileInput {
+                name: "Loopback VNC".to_owned(),
+                group: "Lab".to_owned(),
+                protocol: RemoteDesktopProtocol::Vnc,
+                host: "127.0.0.1".to_owned(),
+                port: 5900,
+                username: String::new(),
+                domain: None,
+                ssh_relay_profile_id: Some(ssh_id.clone()),
+                proxy_profile_id: None,
+                allow_insecure_direct: false,
+                clipboard_sync: true,
+                width: 1280,
+                height: 800,
+                tags: vec!["vnc".to_owned()],
+            })
+            .expect("vnc profile created");
+            rd.create(CreateRemoteDesktopProfileInput {
+                name: "Win RDP".to_owned(),
+                group: "Lab".to_owned(),
+                protocol: RemoteDesktopProtocol::Rdp,
+                host: "win.internal".to_owned(),
+                port: 3389,
+                username: "Administrator".to_owned(),
+                domain: Some("CORP".to_owned()),
+                ssh_relay_profile_id: None,
+                proxy_profile_id: None,
+                allow_insecure_direct: false,
+                clipboard_sync: false,
+                width: 1920,
+                height: 1080,
+                tags: vec!["rdp".to_owned()],
+            })
+            .expect("rdp profile created");
+
+            let ftp = FtpProfileService::new(repo.clone());
+            ftp.create(CreateFtpProfileInput {
+                name: "Files FTPS".to_owned(),
+                group: "Lab".to_owned(),
+                host: "ftp.internal".to_owned(),
+                port: 21,
+                username: "uploader".to_owned(),
+                security_mode: FtpSecurityMode::ExplicitTls,
+                passive_mode: true,
+                proxy_profile_id: None,
+                tags: vec!["ftps".to_owned()],
+            })
+            .expect("ftp profile created");
+
+            let telnet = TelnetProfileService::new(repo.clone());
+            telnet
+                .create(CreateTelnetProfileInput {
+                    name: "Switch Console".to_owned(),
+                    group: "Network".to_owned(),
+                    host: "10.0.0.1".to_owned(),
+                    port: 23,
+                    proxy_profile_id: None,
+                    terminal_type: "xterm-256color".to_owned(),
+                    encoding: "utf-8".to_owned(),
+                    tags: vec!["switch".to_owned()],
+                })
+                .expect("telnet profile created");
+
+            let serial = SerialProfileService::new(repo.clone());
+            serial
+                .create(CreateSerialProfileInput {
+                    name: "USB Console".to_owned(),
+                    group: "Hardware".to_owned(),
+                    port_name: "COM3".to_owned(),
+                    baud_rate: 115200,
+                    data_bits: SerialDataBits::Eight,
+                    stop_bits: SerialStopBits::One,
+                    parity: SerialParity::None,
+                    flow_control: SerialFlowControl::None,
+                    encoding: "utf-8".to_owned(),
+                    tags: vec!["serial".to_owned()],
+                })
+                .expect("serial profile created");
+        }
+
+        let reopened =
+            Arc::new(SqliteProfileRepository::open(&database_path).expect("database reopens"));
+        let loaded_ssh = ProfileService::new(reopened.clone())
+            .get(&ssh_id)
+            .expect("ssh profile reloads");
+        assert_eq!(
+            loaded_ssh.x11_forwarding.as_ref().map(|x| x.enabled),
+            Some(true)
+        );
+        assert_eq!(
+            TunnelRuleService::new(reopened.clone())
+                .list()
+                .expect("rules reload")[0]
+                .kind,
+            TunnelKind::HttpConnect
+        );
+        assert_eq!(
+            RemoteDesktopProfileService::new(reopened.clone())
+                .list()
+                .expect("rd reloads")
+                .len(),
+            2
+        );
+        assert_eq!(
+            FtpProfileService::new(reopened.clone())
+                .list()
+                .expect("ftp reloads")
+                .len(),
+            1
+        );
+        assert_eq!(
+            TelnetProfileService::new(reopened.clone())
+                .list()
+                .expect("telnet reloads")
+                .len(),
+            1
+        );
+        assert_eq!(
+            SerialProfileService::new(reopened.clone())
+                .list()
+                .expect("serial reloads")
+                .len(),
+            1
+        );
+        let trust = HostTrustService::new(reopened);
+        assert_eq!(
+            trust
+                .evaluate_for_protocol(
+                    TrustProtocol::RdpTls,
+                    "desk.internal",
+                    3389,
+                    "x509-rsa",
+                    "SHA256:rdp-changed",
+                )
+                .expect("changed cert detected"),
+            HostTrustEvaluation::Changed
         );
     }
 }

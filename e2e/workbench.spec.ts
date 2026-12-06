@@ -3977,3 +3977,39 @@ test('pre-checks unknown host-key confirmation while keeping changed host-key co
   await checkbox.check();
   await expect(submit).toBeEnabled();
 });
+
+test('exposes X11 forwarding, Remote Desktop (VNC/RDP), and FTPS/Telnet/Serial dialogs cleanly', async ({ page }) => {
+  await page.goto('/');
+
+  // 1. Remote Desktop (VNC / RDP) dialog
+  await page.getByRole('button', { name: '远程桌面（VNC / RDP）' }).click();
+  const rdDialog = page.locator('.rd-dialog');
+  await expect(rdDialog).toBeVisible();
+  await expect(rdDialog.locator('select').first()).toContainText('VNC');
+  await expect(rdDialog.locator('select').first()).toContainText('RDP');
+  await page.keyboard.press('Escape');
+  await expect(rdDialog).toBeHidden();
+
+  // 2. FTPS / Telnet / Serial dialog
+  await page.getByRole('button', { name: 'FTPS / Telnet / 串口' }).click();
+  const protoDialog = page.locator('.proto-dialog');
+  await expect(protoDialog).toBeVisible();
+  await expect(protoDialog.locator('select').first()).toHaveValue('explicit_tls');
+  await protoDialog.getByRole('tab', { name: 'Telnet' }).click();
+  await expect(protoDialog).toContainText('明文');
+  await protoDialog.getByRole('tab', { name: '串口' }).click();
+  await expect(protoDialog).toContainText('波特率');
+  await page.keyboard.press('Escape');
+  await expect(protoDialog).toBeHidden();
+
+  // 3. SSH profile dialog opt-in X11 forwarding
+  await page.getByRole('button', { name: '添加连接' }).click();
+  const profileDialog = page.locator('.profile-dialog');
+  await expect(profileDialog).toBeVisible();
+  const x11Checkbox = profileDialog.getByLabel('启用 X11 转发（按需开启）');
+  await expect(x11Checkbox).not.toBeChecked();
+  await x11Checkbox.check();
+  await expect(profileDialog.getByLabel('本地 X11 DISPLAY（可选）')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(profileDialog).toBeHidden();
+});

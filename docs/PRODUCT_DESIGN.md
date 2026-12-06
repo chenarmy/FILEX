@@ -209,10 +209,25 @@ FTP/FTPS support stays deferred pending its own design approval; see "Later".
 - Expose typed FILEX tools progressively: observe first, then draft, and only later confirmed actions after the underlying capability has passed its own security acceptance.
 - Never enable unattended autonomous operation, multi-host command broadcast or destructive execution as an incidental assistant feature.
 
+### P1 — Networking, remote desktop, and protocol expansion (approved 2026-12-06)
+
+- **Port forwarding completion (Phase 7A)**:
+  - Local HTTP CONNECT proxy forwarding rules alongside Local, Remote, and Dynamic SOCKS5 rules, reusing the bounded listener model, non-loopback confirmation, and deterministic cleanup.
+  - Opt-in SSH X11 forwarding with per-session random spoofed `MIT-MAGIC-COOKIE-1` isolation so the remote host never receives the local workstation's real `~/.Xauthority` secret.
+- **Unified multi-protocol host trust ledger (Phase 7B)**:
+  - Extend the append-only host trust ledger across `ssh`, `vnc_tls`, `rdp_tls`, and `ftps_tls` endpoints so unknown certificates/keys prompt for explicit SHA-256 verification and changed identities hard-block before authentication credentials are sent.
+- **VNC remote desktop tabs (Phase 7C)**:
+  - Tabbed VNC viewer inside the workbench shell with VeNCrypt TLS X.509 certificate pinning and zero-local-port SSH `direct-tcpip` relay for loopback-only servers (`127.0.0.1`). Plain unencrypted direct VNC requires explicit risk confirmation.
+- **RDP remote desktop tabs (Phase 7D)**:
+  - Tabbed RDP viewer inside the workbench shell with TLS/NLA certificate verification consistent with SSH host-key verification, dynamic viewport resizing, opt-in text clipboard sync, and optional SSH relay.
+- **Non-SSH protocol tracks (Phase 8)**:
+  - **FTPS / FTP**: separate connection/session model and file-only workspace mode; Explicit FTPS by default with unified TLS pinning, Implicit FTPS support, and explicit unencrypted warnings for plain FTP.
+  - **Telnet**: separate RFC 854 terminal transport with NAWS resize, outbound proxy support, explicit plaintext warnings, and secret-safe command history exclusion.
+  - **Serial**: separate serial port terminal transport with baud/data/stop/parity/flow-control settings, deterministic device release on disconnect/exit, and xterm.js rendering.
+
 ### Later, after separate design approval
 
-- RDP and other remote desktop protocols.
-- Serial, Telnet, FTP, Kubernetes, container, or database-specific consoles. FTP/FTPS is the next deferred candidate: it requires a separate protocol stack, an SSH-independent connection model, and a file-only workspace mode, so it enters only through its own design slice.
+- Kubernetes, container, or database-specific consoles.
 - Multi-host command broadcasting and orchestration.
 - End-to-end encrypted cross-device sync.
 - Team workspaces, enterprise policies, audit export, or shared secrets.

@@ -40,7 +40,7 @@ use filex_core::{HostTrustService, SessionMachine, next_copy_candidate_name, par
 use filex_ssh::{
     ConnectedSshSession, ExecStreamEvent, PreparedPrivateKey, PresentedHostKey, ProbedSshHandle,
     ProxyConnectionSpec, RusshEngine, SftpDirectoryReader, SshError, TerminalInput, TerminalOutput,
-    connect_via_proxy,
+    X11ForwardingRequest, connect_via_proxy,
 };
 use russh_sftp::protocol::{FileAttributes, OpenFlags};
 use sha2::{Digest, Sha256};
@@ -551,6 +551,32 @@ impl SessionRuntime {
             .ok_or_else(session_not_found_error)
     }
 
+    pub(crate) async fn open_direct_tcpip_for_session(
+        &self,
+        session_id: &str,
+        target_host: &str,
+        target_port: u16,
+    ) -> Result<impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static, AppError>
+    {
+        let session = self.session_handle(session_id).await?;
+        session
+            .open_direct_tcpip(target_host, u32::from(target_port), "127.0.0.1", 0)
+            .await
+            .map_err(|error| ssh_error(&error))
+    }
+
+    pub(crate) async fn find_connected_session_id_for_profile(
+        &self,
+        profile_id: &str,
+    ) -> Option<String> {
+        let machines = self.machines.lock().ok()?;
+        machines.values().find_map(|machine| {
+            let summary = machine.summary();
+            (summary.profile_id == profile_id && summary.state == SessionState::Connected)
+                .then_some(summary.id)
+        })
+    }
+
     pub fn configure_ssh(
         &self,
         connect_timeout_seconds: u16,
@@ -809,7 +835,10 @@ impl SessionRuntime {
                 return Err(app_error);
             }
         };
-        let (terminal, output) = match connected.open_terminal(120, 32).await {
+        let (terminal, output) = match connected
+            .open_terminal_with_x11(120, 32, x11_request_for_profile(profile))
+            .await
+        {
             Ok(terminal) => terminal,
             Err(error) => {
                 let app_error = ssh_error(&error);
@@ -903,7 +932,10 @@ impl SessionRuntime {
                 return Err(app_error);
             }
         };
-        let (terminal, output) = match connected.open_terminal(120, 32).await {
+        let (terminal, output) = match connected
+            .open_terminal_with_x11(120, 32, x11_request_for_profile(profile))
+            .await
+        {
             Ok(terminal) => terminal,
             Err(error) => {
                 let app_error = ssh_error(&error);
@@ -981,7 +1013,10 @@ impl SessionRuntime {
                 return Err(app_error);
             }
         };
-        let (terminal, output) = match connected.open_terminal(120, 32).await {
+        let (terminal, output) = match connected
+            .open_terminal_with_x11(120, 32, x11_request_for_profile(profile))
+            .await
+        {
             Ok(terminal) => terminal,
             Err(error) => {
                 let app_error = ssh_error(&error);
@@ -1736,7 +1771,11 @@ impl SessionRuntime {
             };
         }
 
-        let (terminal, output) = match connected.open_terminal(120, 32).await {
+        let destination_x11 = route_profiles.last().and_then(x11_request_for_profile);
+        let (terminal, output) = match connected
+            .open_terminal_with_x11(120, 32, destination_x11)
+            .await
+        {
             Ok(terminal) => terminal,
             Err(error) => {
                 let app_error = ssh_error(&error);
@@ -4900,6 +4939,9 @@ impl SessionRuntime {
                         TunnelKind::Dynamic => {
                             let _ = serve_socks5(local, forwarded_session, peer).await;
                         }
+                        TunnelKind::HttpConnect => {
+                            let _ = serve_http_connect(local, forwarded_session, peer).await;
+                        }
                         TunnelKind::Remote => {}
                     }
                 });
@@ -5439,6 +5481,12 @@ pub(crate) fn ssh_error(error: &SshError) -> AppError {
             true,
         ),
         SshError::ProxyTimeout => ("PROXY_CONNECT_TIMEOUT", "errors.proxyConnectTimeout", true),
+        SshError::X11ForwardUnavailable => (
+            "X11_FORWARD_UNAVAILABLE",
+            "errors.x11ForwardUnavailable",
+            true,
+        ),
+        SshError::X11CookieRejected => ("X11_COOKIE_REJECTED", "errors.x11CookieRejected", false),
         SshError::Transport(_) => ("SSH_TRANSPORT_FAILED", "errors.sshTransportFailed", true),
     };
     AppError {
@@ -7887,7 +7935,9 @@ fn validate_tunnel_input(input: &CreateLocalTunnelInput) -> Result<(), AppError>
                     })
                     || input.target_port.is_none_or(|port| port == 0)
             }
-            TunnelKind::Dynamic => input.target_host.is_some() || input.target_port.is_some(),
+            TunnelKind::Dynamic | TunnelKind::HttpConnect => {
+                input.target_host.is_some() || input.target_port.is_some()
+            }
         }
     {
         return Err(tunnel_validation_error());
@@ -8000,6 +8050,144 @@ async fn serve_socks5(
         .write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0])
         .await
         .map_err(|_| tunnel_validation_error())?;
+    copy_bidirectional(&mut local, &mut remote)
+        .await
+        .map_err(|_| tunnel_accept_error())?;
+    Ok(())
+}
+
+fn x11_request_for_profile(profile: &ConnectionProfile) -> Option<X11ForwardingRequest> {
+    let config = profile.x11_forwarding.as_ref()?;
+    if !config.enabled {
+        return None;
+    }
+    Some(X11ForwardingRequest {
+        display: config.display.clone(),
+        single_connection: config.single_connection,
+    })
+}
+
+fn parse_http_connect_target(
+    request_head: &str,
+) -> Result<(String, u16), (&'static str, &'static str)> {
+    let first_line = request_head
+        .lines()
+        .next()
+        .ok_or(("400 Bad Request", "TUNNEL_HTTP_CONNECT_REJECTED"))?;
+    let mut parts = first_line.split_whitespace();
+    let method = parts
+        .next()
+        .ok_or(("400 Bad Request", "TUNNEL_HTTP_CONNECT_REJECTED"))?;
+    let authority = parts
+        .next()
+        .ok_or(("400 Bad Request", "TUNNEL_HTTP_CONNECT_REJECTED"))?;
+    let version = parts
+        .next()
+        .ok_or(("400 Bad Request", "TUNNEL_HTTP_CONNECT_REJECTED"))?;
+    if parts.next().is_some()
+        || (!version.eq_ignore_ascii_case("HTTP/1.1") && !version.eq_ignore_ascii_case("HTTP/1.0"))
+    {
+        return Err(("400 Bad Request", "TUNNEL_HTTP_CONNECT_REJECTED"));
+    }
+    if !method.eq_ignore_ascii_case("CONNECT") {
+        return Err(("405 Method Not Allowed", "TUNNEL_HTTP_CONNECT_REJECTED"));
+    }
+    let (raw_host, port_str) = if let Some(rest) = authority.strip_prefix('[') {
+        let (ipv6, after) = rest
+            .split_once("]:")
+            .ok_or(("400 Bad Request", "TUNNEL_TARGET_INVALID"))?;
+        (ipv6, after)
+    } else {
+        authority
+            .rsplit_once(':')
+            .ok_or(("400 Bad Request", "TUNNEL_TARGET_INVALID"))?
+    };
+    let port = port_str
+        .parse::<u16>()
+        .ok()
+        .filter(|&port| port > 0)
+        .ok_or(("400 Bad Request", "TUNNEL_TARGET_INVALID"))?;
+    let host = raw_host.trim();
+    if host.is_empty()
+        || host.len() > 253
+        || host.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(("400 Bad Request", "TUNNEL_TARGET_INVALID"));
+    }
+    Ok((host.to_owned(), port))
+}
+
+async fn serve_http_connect(
+    mut local: tokio::net::TcpStream,
+    session: Arc<ConnectedSshSession>,
+    peer: std::net::SocketAddr,
+) -> Result<(), AppError> {
+    const MAX_HEADER_BYTES: usize = 16 * 1024;
+    let mut header_buf = Vec::with_capacity(512);
+    let mut chunk = [0_u8; 512];
+    let header_end = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let read = local
+                .read(&mut chunk)
+                .await
+                .map_err(|_| tunnel_validation_error())?;
+            if read == 0 {
+                return Err(tunnel_validation_error());
+            }
+            header_buf.extend_from_slice(&chunk[..read]);
+            if let Some(pos) = header_buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                return Ok(pos + 4);
+            }
+            if header_buf.len() > MAX_HEADER_BYTES {
+                let _ = local
+                    .write_all(
+                        b"HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n",
+                    )
+                    .await;
+                return Err(tunnel_validation_error());
+            }
+        }
+    })
+    .await
+    .map_err(|_| tunnel_validation_error())??;
+
+    let head_str =
+        std::str::from_utf8(&header_buf[..header_end]).map_err(|_| tunnel_validation_error())?;
+    let (target_host, target_port) = match parse_http_connect_target(head_str) {
+        Ok(target) => target,
+        Err((status, _)) => {
+            let reply = format!("HTTP/1.1 {status}\r\nConnection: close\r\n\r\n");
+            let _ = local.write_all(reply.as_bytes()).await;
+            return Err(tunnel_validation_error());
+        }
+    };
+    let mut remote = match session
+        .open_direct_tcpip(
+            &target_host,
+            u32::from(target_port),
+            &peer.ip().to_string(),
+            u32::from(peer.port()),
+        )
+        .await
+    {
+        Ok(remote) => remote,
+        Err(error) => {
+            let _ = local
+                .write_all(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n")
+                .await;
+            return Err(ssh_error(&error));
+        }
+    };
+    local
+        .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+        .await
+        .map_err(|_| tunnel_validation_error())?;
+    if header_buf.len() > header_end {
+        remote
+            .write_all(&header_buf[header_end..])
+            .await
+            .map_err(|_| tunnel_accept_error())?;
+    }
     copy_bidirectional(&mut local, &mut remote)
         .await
         .map_err(|_| tunnel_accept_error())?;
@@ -10503,6 +10691,7 @@ mod tests {
             proxy_jump: proxy_jump.map(str::to_owned),
             proxy_jump_profile_ids: Vec::new(),
             proxy_profile_id: None,
+            x11_forwarding: None,
             credential_ref: None,
             state: ConnectionState::Idle,
             latency_ms: None,
@@ -10922,6 +11111,28 @@ mod tests {
         assert!(
             checksum_size <= 16 * 1024,
             "compare_file_checksums future too large: {checksum_size} bytes"
+        );
+    }
+
+    #[test]
+    fn http_connect_parser_accepts_valid_targets_and_rejects_non_connect_methods() {
+        assert_eq!(
+            super::parse_http_connect_target(
+                "CONNECT api.example.com:443 HTTP/1.1\r\nHost: api.example.com:443\r\n\r\n"
+            ),
+            Ok(("api.example.com".to_owned(), 443))
+        );
+        assert_eq!(
+            super::parse_http_connect_target("CONNECT [::1]:8443 HTTP/1.1\r\n\r\n"),
+            Ok(("::1".to_owned(), 8443))
+        );
+        assert_eq!(
+            super::parse_http_connect_target("GET http://example.com/ HTTP/1.1\r\n\r\n"),
+            Err(("405 Method Not Allowed", "TUNNEL_HTTP_CONNECT_REJECTED"))
+        );
+        assert_eq!(
+            super::parse_http_connect_target("CONNECT example.com:0 HTTP/1.1\r\n\r\n"),
+            Err(("400 Bad Request", "TUNNEL_TARGET_INVALID"))
         );
     }
 }

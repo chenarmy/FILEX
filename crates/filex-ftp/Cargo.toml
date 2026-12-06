@@ -1,0 +1,13 @@
+[package]
+name = "filex-ftp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+filex-contracts = { path = "../filex-contracts" }
+filex-tls = { path = "../filex-tls" }
+thiserror.workspace = true
+tokio = { version = "1", features = ["io-util", "net", "sync", "time", "rt", "macros"] }
+zeroize = "1"

@@ -26,6 +26,15 @@ import {
   writeTerminal,
 } from '@/api/domain/sessionsApi';
 import {
+  disconnectFtpSession,
+  disconnectSerialSession,
+  disconnectTelnetSession,
+  resizeTelnet,
+  writeSerialInput,
+  writeTelnetInput,
+} from '@/api/domain/protocolsApi';
+import { disconnectRemoteDesktop } from '@/api/domain/remoteDesktopApi';
+import {
   closeLocalTerminal,
   listLocalShellOptions,
   openLocalTerminal,
@@ -1053,6 +1062,27 @@ export const useSessionsStore = defineStore('sessions', () => {
     busy.value = true;
     error.value = null;
     try {
+      const sessionKind = current?.sessionKind;
+      if (sessionKind === 'vnc' || sessionKind === 'rdp') {
+        await disconnectRemoteDesktop(activeSessionId.value);
+        removeSessionState(disconnectedId, quickProfileId);
+        return;
+      }
+      if (sessionKind === 'ftps' || sessionKind === 'ftp') {
+        await disconnectFtpSession(activeSessionId.value);
+        removeSessionState(disconnectedId, quickProfileId);
+        return;
+      }
+      if (sessionKind === 'telnet') {
+        await disconnectTelnetSession(activeSessionId.value);
+        removeSessionState(disconnectedId, quickProfileId);
+        return;
+      }
+      if (sessionKind === 'serial') {
+        await disconnectSerialSession(activeSessionId.value);
+        removeSessionState(disconnectedId, quickProfileId);
+        return;
+      }
       const result = localSession
         ? await closeLocalTerminal(activeSessionId.value)
         : await disconnectSession(activeSessionId.value);
@@ -1131,7 +1161,24 @@ export const useSessionsStore = defineStore('sessions', () => {
   }
 
   async function writeToSession(sessionId: string, data: Uint8Array): Promise<boolean> {
-    if (summaries.value.find((item) => item.id === sessionId)?.state !== 'connected') return false;
+    const summary = summaries.value.find((item) => item.id === sessionId);
+    if (summary?.state !== 'connected') return false;
+    if (summary.sessionKind === 'telnet') {
+      const result = await writeTelnetInput(sessionId, Array.from(data));
+      if (!result.ok) {
+        error.value = result.error;
+        return false;
+      }
+      return true;
+    }
+    if (summary.sessionKind === 'serial') {
+      const result = await writeSerialInput(sessionId, Array.from(data));
+      if (!result.ok) {
+        error.value = result.error;
+        return false;
+      }
+      return true;
+    }
     const result = await writeTerminal(
       sessionId,
       Array.from(data),
@@ -1155,9 +1202,33 @@ export const useSessionsStore = defineStore('sessions', () => {
   }
 
   async function resizeSession(sessionId: string, columns: number, rows: number): Promise<void> {
-    if (summaries.value.find((item) => item.id === sessionId)?.state !== 'connected') return;
+    const summary = summaries.value.find((item) => item.id === sessionId);
+    if (summary?.state !== 'connected') return;
+    if (summary.sessionKind === 'telnet') {
+      await resizeTelnet(sessionId, columns, rows);
+      return;
+    }
+    if (summary.sessionKind !== 'ssh' && summary.sessionKind !== 'local') return;
     const result = await resizeTerminal(sessionId, columns, rows);
     if (!result.ok) error.value = result.error;
+  }
+
+  function registerExternalSession(summary: SessionSummary, displayName?: string): void {
+    if (displayName) {
+      localShellMetadata.value = {
+        ...localShellMetadata.value,
+        [summary.id]: {
+          shellKind: 'sh',
+          shellLabel: displayName,
+          workingDirectory: '',
+        },
+      };
+    }
+    upsert(summary);
+  }
+
+  function removeLocalOnlySession(sessionId: string): void {
+    removeSessionState(sessionId, null);
   }
 
   function selectSession(sessionId: string): void {
@@ -1500,6 +1571,8 @@ export const useSessionsStore = defineStore('sessions', () => {
     resizeSession,
     selectSession,
     closeSession,
+    registerExternalSession,
+    removeLocalOnlySession,
     initializeTerminalEvents,
     initializeExternalLaunchEvents,
     enqueueExternalLaunch,

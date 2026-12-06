@@ -21,6 +21,8 @@ export const useUiStore = defineStore('ui', () => {
   const quickConnectOpen = ref(false);
   const quickConnectPrefill = ref<{ host: string; port: number; username?: string } | null>(null);
   const localTerminalDialogOpen = ref(false);
+  const remoteDesktopOpen = ref(false);
+  const protocolsOpen = ref(false);
   const elevatedAccessSessionId = ref<string | null>(null);
   const keyProxyLibraryOpen = ref(false);
   const keyProxyLibraryTab = ref<KeyProxyLibraryTab>('keys');
@@ -147,6 +149,22 @@ export const useUiStore = defineStore('ui', () => {
 
   function closeLocalTerminalDialog(): void {
     localTerminalDialogOpen.value = false;
+  }
+
+  function openRemoteDesktop(): void {
+    remoteDesktopOpen.value = true;
+  }
+
+  function closeRemoteDesktop(): void {
+    remoteDesktopOpen.value = false;
+  }
+
+  function openProtocols(): void {
+    protocolsOpen.value = true;
+  }
+
+  function closeProtocols(): void {
+    protocolsOpen.value = false;
   }
 
   function openKeyProxyLibrary(tab: KeyProxyLibraryTab = 'keys'): void {
@@ -317,6 +335,12 @@ export const useUiStore = defineStore('ui', () => {
     quickConnectPrefill,
     openLocalTerminalDialog,
     closeLocalTerminalDialog,
+    remoteDesktopOpen,
+    openRemoteDesktop,
+    closeRemoteDesktop,
+    protocolsOpen,
+    openProtocols,
+    closeProtocols,
     openKeyProxyLibrary,
     closeKeyProxyLibrary,
     openOverview,

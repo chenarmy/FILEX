@@ -19,9 +19,15 @@ encoding_rs = "0.8"
 filex-contracts = { path = "../crates/filex-contracts" }
 filex-core = { path = "../crates/filex-core" }
 filex-credentials = { path = "../crates/filex-credentials" }
+filex-ftp = { path = "../crates/filex-ftp" }
 filex-local-terminal = { path = "../crates/filex-local-terminal" }
+filex-rdp = { path = "../crates/filex-rdp" }
+filex-serial = { path = "../crates/filex-serial" }
 filex-ssh = { path = "../crates/filex-ssh" }
 filex-storage = { path = "../crates/filex-storage" }
+filex-telnet = { path = "../crates/filex-telnet" }
+filex-tls = { path = "../crates/filex-tls" }
+filex-vnc = { path = "../crates/filex-vnc" }
 russh-sftp = "3.0"
 futures-util = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }

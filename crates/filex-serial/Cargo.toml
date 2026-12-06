@@ -1,0 +1,21 @@
+[package]
+name = "filex-serial"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+filex-contracts = { path = "../filex-contracts" }
+thiserror.workspace = true
+tokio = { version = "1", features = ["sync", "time", "rt", "macros"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Devices_Communication",
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

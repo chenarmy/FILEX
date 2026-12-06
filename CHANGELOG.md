@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.1.29] - 2026-12-06
+
+### Added
+
+- **HTTP CONNECT Port Forwarding Rules & X11 Forwarding (Phase 7A / ADR-0035)** (`crates/filex-contracts`, `crates/filex-core`, `crates/filex-storage`, `crates/filex-ssh`, `src-tauri/src/session_runtime.rs`, `TunnelDialog.vue`, `TunnelsPane.vue`, `AddProfileDialog.vue`):
+  - Added `TunnelKind::HttpConnect` persisted rules and bounded local HTTP CONNECT proxy listener forwarding through SSH `direct-tcpip` (strict `CONNECT host:port HTTP/1.x`, 16 KiB header cap, 64-connection cap, non-loopback confirmation, and loopback auto-start).
+  - Added opt-in SSH X11 forwarding (`X11ForwardingConfig`) with per-session random spoofed `MIT-MAGIC-COOKIE-1` isolation so the remote host never receives the local workstation's real `.Xauthority` secret, bridging verified X11 channels to local Unix sockets or TCP displays with deterministic cleanup on disconnect.
+- **Unified Multi-Protocol Host Trust Ledger (Phase 7B / ADR-0036)** (`crates/filex-tls`, `crates/filex-storage` Migration v13, `SettingsDialog.vue`):
+  - Extended `host_trust_records` and `HostTrustService` across `ssh`, `vnc_tls`, `rdp_tls`, and `ftps_tls` endpoints with SHA-256 certificate pinning (`filex-tls` custom `ServerCertVerifier`), subject/expiry metadata, unknown-first verification, and hard blocking on changed certificates before credentials are sent.
+- **VNC & RDP Remote Desktop Tabs (Phase 7C–7D / ADR-0036 & ADR-0037)** (`crates/filex-vnc`, `crates/filex-rdp`, `src-tauri/src/remote_desktop_runtime.rs`, `remoteDesktopApi.ts`, `stores/remoteDesktop.ts`, `RemoteDesktopWorkspace.vue`, `RemoteDesktopDialog.vue`):
+  - Added pure-Rust RFB 3.8 / VeNCrypt TLS VNC client with certificate pinning, zero-local-port SSH `direct-tcpip` relay for loopback-only (`127.0.0.1`) servers, explicit unencrypted direct-VNC confirmation, bounded RGBA framebuffer + dirty-rect PNG backpressure, and tabbed `<canvas>` workspace.
+  - Added pure-Rust RDP client with X.224 + TLS certificate pinning consistent with SSH host verification, OS-credential-store password handling, scancode/pointer input, special key combos (`Ctrl+Alt+Del`), scale modes, and optional SSH relay.
+- **Non-SSH Protocol Expansion: FTPS/FTP, Telnet & Serial (Phase 8 / ADR-0038)** (`crates/filex-ftp`, `crates/filex-telnet`, `crates/filex-serial`, `src-tauri/src/non_ssh_runtime.rs`, `protocolsApi.ts`, `stores/protocols.ts`, `FtpWorkspace.vue`, `ProtocolsDialog.vue`):
+  - Added independent FTPS/FTP connection profiles and file-only workspace (`FtpWorkspace.vue`) defaulting to Explicit FTPS with unified TLS certificate pinning, Implicit FTPS support, and explicit plaintext warnings for plain FTP.
+  - Added independent RFC 854 Telnet client (NAWS resize, TTYPE, outbound proxy support, explicit unencrypted warning) and cross-platform Serial port terminal transport (Windows `windows-sys` COM ports & Unix `libc` `termios` without `libudev` system dependency), both rendering through FILEX's xterm.js workspace.
+
 ## [0.1.28] - 2026-12-05
 
 ### Added

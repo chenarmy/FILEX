@@ -1478,7 +1478,7 @@ dependencies = [
 
 [[package]]
 name = "filex-contracts"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "serde",
  "uuid",
@@ -1486,7 +1486,7 @@ dependencies = [
 
 [[package]]
 name = "filex-core"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "filex-contracts",
  "serde_json",
@@ -1495,7 +1495,7 @@ dependencies = [
 
 [[package]]
 name = "filex-credentials"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "filex-contracts",
  "keyring",
@@ -1506,16 +1506,22 @@ dependencies = [
 
 [[package]]
 name = "filex-desktop"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "base64 0.23.1",
  "encoding_rs",
  "filex-contracts",
  "filex-core",
  "filex-credentials",
+ "filex-ftp",
  "filex-local-terminal",
+ "filex-rdp",
+ "filex-serial",
  "filex-ssh",
  "filex-storage",
+ "filex-telnet",
+ "filex-tls",
+ "filex-vnc",
  "futures-util",
  "regex",
  "reqwest 0.12.28",
@@ -1536,8 +1542,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "filex-ftp"
+version = "0.1.29"
+dependencies = [
+ "filex-contracts",
+ "filex-tls",
+ "thiserror 2.0.21",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "filex-local-terminal"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "filex-contracts",
  "libc",
@@ -1547,11 +1564,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "filex-rdp"
+version = "0.1.29"
+dependencies = [
+ "base64 0.22.1",
+ "filex-tls",
+ "png",
+ "thiserror 2.0.21",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "filex-serial"
+version = "0.1.29"
+dependencies = [
+ "filex-contracts",
+ "libc",
+ "thiserror 2.0.21",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "filex-ssh"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "filex-contracts",
  "rand",
+ "ring",
  "russh",
  "russh-sftp",
  "thiserror 2.0.21",
@@ -1561,7 +1602,7 @@ dependencies = [
 
 [[package]]
 name = "filex-storage"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "filex-contracts",
  "filex-core",
@@ -1569,6 +1610,42 @@ dependencies = [
  "serde_json",
  "tempfile",
  "uuid",
+]
+
+[[package]]
+name = "filex-telnet"
+version = "0.1.29"
+dependencies = [
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "filex-tls"
+version = "0.1.29"
+dependencies = [
+ "base64 0.22.1",
+ "rustls",
+ "rustls-pki-types",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
+name = "filex-vnc"
+version = "0.1.29"
+dependencies = [
+ "base64 0.22.1",
+ "cipher",
+ "des",
+ "filex-tls",
+ "flate2",
+ "png",
+ "thiserror 2.0.21",
+ "tokio",
+ "zeroize",
 ]
 
 [[package]]

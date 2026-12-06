@@ -1,0 +1,17 @@
+[package]
+name = "filex-vnc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+base64 = "0.22"
+cipher = "0.5"
+des = "0.9"
+filex-tls = { path = "../filex-tls" }
+flate2 = "1.1"
+png = "0.18"
+thiserror.workspace = true
+tokio = { version = "1", features = ["io-util", "net", "sync", "time", "rt", "macros"] }
+zeroize = "1"

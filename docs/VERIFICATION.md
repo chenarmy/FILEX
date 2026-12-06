@@ -1,5 +1,29 @@
 # FILEX verification evidence
 
+## 2026-12-06 — Phase 7 (HTTP CONNECT, X11, unified trust ledger, VNC & RDP tabs) and Phase 8 (FTPS/FTP, Telnet, Serial) (v0.1.29)
+
+- Scope: documented design decisions in `docs/PRODUCT_DESIGN.md`, `docs/ROADMAP.md`, and ADRs `ADR-0035` through `ADR-0038`, implemented the approved Phase 7 & Phase 8 vertical slices across 6 new pure-Rust workspace crates (zero new external crate dependencies beyond existing `Cargo.lock`) plus Tauri runtime commands and Vue workbench surfaces, synchronized workspace manifests and `Cargo.lock` to `0.1.29`, and updated `CHANGELOG.md`:
+  - **Phase 7A — HTTP CONNECT port-forwarding rules & opt-in SSH X11 forwarding (`ADR-0035`)**: added `TunnelKind::HttpConnect` persisted rules and bounded local HTTP CONNECT listener (`CONNECT host:port HTTP/1.x`, 16 KiB header cap, 64-connection cap, non-loopback confirmation, loopback auto-start), plus opt-in `X11ForwardingConfig` (`crates/filex-ssh/src/x11.rs`) with per-session random spoofed `MIT-MAGIC-COOKIE-1` isolation, `.Xauthority` rewriting, Unix/TCP local display bridging, and disconnect cleanup.
+  - **Phase 7B–7C — Unified multi-protocol host trust ledger & VNC tabs (`ADR-0036`)**: applied SQLite Migration v13 extending `host_trust_records` across `ssh`, `vnc_tls`, `rdp_tls`, and `ftps_tls` (`cert_subject`, `cert_not_after`), added `crates/filex-tls` SHA-256 certificate pinning verifier, and added `crates/filex-vnc` (RFB 3.8 + VeNCrypt TLS pinning, DES VncAuth, zero-local-port SSH `direct-tcpip` relay for loopback-only servers, bounded 4096×4096 RGBA framebuffer + dirty-rect PNG backpressure, tabbed `<canvas>` workspace in `RemoteDesktopWorkspace.vue`).
+  - **Phase 7D — RDP remote desktop tabs (`ADR-0037`)**: added `crates/filex-rdp` (X.224 + TLS certificate pinning via `filex-tls`, MCS/GCC/ClientInfo/DemandActive/ConfirmActive, Fast-Path/Slow-Path bitmap decoding and scancode/pointer input, special combos such as `Ctrl+Alt+Del`, OS-credential-store passwords, scale modes, optional SSH relay).
+  - **Phase 8 — Non-SSH protocols: FTPS/FTP, Telnet & Serial (`ADR-0038`)**: added `crates/filex-ftp` (Explicit FTPS default with unified TLS pinning, Implicit FTPS, explicit plaintext warning for plain FTP, dedicated `FtpWorkspace.vue` file-only workspace), `crates/filex-telnet` (RFC 854 IAC/SGA/ECHO/TTYPE/NAWS resize, outbound proxy, explicit unencrypted warning), and `crates/filex-serial` (cross-platform COM / `termios` enumeration & terminal transport with zero `libudev` system dependency).
+- Scope limits preserved honestly: loopback mock servers and unit tests verify protocol handshakes, X11 spoofed cookie isolation, HTTP CONNECT parsing, SQLite Migration v13 persistence, unified trust ledger blocking, and mocked-IPC UI dialogs (`e2e/workbench.spec.ts`), whereas live external VNC/RDP/FTPS/Telnet/X11 servers, physical USB serial hardware, and cross-platform signed installers / `latest.json` verification run against external environments and inside `.github/workflows/release.yml` upon pushing tag `v0.1.29`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Version sync | `pnpm.cmd version:check` | Passed (`0.1.29`) |
+| Release notes | `node scripts/release-notes.mjs v0.1.29` | Passed |
+| TypeScript | `pnpm.cmd typecheck` | Passed (0 errors) |
+| ESLint | `pnpm.cmd lint` | Passed (0 warnings) |
+| Frontend unit tests | `pnpm.cmd test` | Passed, 43 files and 187 tests (`tests/multiProtocolAndForwarding.test.ts`: 3 tests) |
+| Production bundle | `pnpm.cmd build` | Passed (existing Vite >500 kB chunk-size warning retained) |
+| Rust format | `cargo fmt --all -- --check` | Passed |
+| Rust locked check | `cargo check --workspace --locked --offline` | Passed |
+| Rust workspace tests | `cargo test --workspace --locked --offline` | Passed, 137 tests (`filex_core`: 28, `filex_credentials`: 3, `filex_desktop_lib`: 66, `filex_ftp`: 2, `filex_local_terminal`: 4, `filex_rdp`: 3, `filex_serial`: 2, `filex_ssh`: 12, `filex_storage`: 13, `filex_telnet`: 1, `filex_tls`: 1, `filex_vnc`: 2) |
+| Rust Clippy | `cargo clippy --workspace --all-targets --offline -- -D warnings` | Passed (0 warnings) |
+| Targeted Playwright E2E | `pnpm.cmd exec playwright test e2e/workbench.spec.ts -g "exposes X11 forwarding\|creates and restores a safe connection profile"` | Passed, 2 tests |
+| Diff hygiene | `git diff --check` | Passed |
+
 ## 2026-12-05 — 3-tier execution policies for built-in AI chat and local MCP server
 
 - Scope: introduced a consistent, independently persisted 3-tier execution policy (`read_only` default, `non_destructive`, `full_access`) for both the built-in AI chat Diagnose mode (`SafeSettings.assistantExecPolicy` / `AssistantExecPolicy`) and the local MCP server (`SafeSettings.mcpAccessMode` / `McpAccessMode`), updating design documentation (`docs/AI_ASSISTANT_DESIGN.md`, `docs/adr/ADR-0033-mcp-terminal-diagnostics.md`, `docs/PRODUCT_DESIGN.md`, `docs/UX_DESIGN.md`, `docs/ROADMAP.md`) before implementation.

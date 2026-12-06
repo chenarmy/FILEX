@@ -98,8 +98,8 @@ async function submit(): Promise<void> {
     kind: form.kind,
     bindHost: form.bindHost.trim(),
     bindPort: Number(form.bindPort),
-    targetHost: form.kind === 'dynamic' ? null : form.targetHost.trim(),
-    targetPort: form.kind === 'dynamic' ? null : Number(form.targetPort),
+    targetHost: form.kind === 'dynamic' || form.kind === 'http_connect' ? null : form.targetHost.trim(),
+    targetPort: form.kind === 'dynamic' || form.kind === 'http_connect' ? null : Number(form.targetPort),
     allowNonLoopback: exposureConfirmed.value,
   });
   if (started) {
@@ -117,8 +117,8 @@ async function saveRule(): Promise<void> {
     kind: form.kind,
     bindHost: form.bindHost.trim(),
     bindPort: Number(form.bindPort),
-    targetHost: form.kind === 'dynamic' ? null : form.targetHost.trim(),
-    targetPort: form.kind === 'dynamic' ? null : Number(form.targetPort),
+    targetHost: form.kind === 'dynamic' || form.kind === 'http_connect' ? null : form.targetHost.trim(),
+    targetPort: form.kind === 'dynamic' || form.kind === 'http_connect' ? null : Number(form.targetPort),
     autoStart: form.autoStart && autoStartAllowed.value,
   }, selectedRuleId.value || undefined);
   if (saved) {
@@ -151,10 +151,10 @@ async function removeSelectedRule(): Promise<void> {
         <div class="form-grid">
           <label v-if="profileRules.length" class="field full"><span>{{ t('tunnel.savedRules') }}</span><div class="inline-field"><select v-model="selectedRuleId"><option value="">{{ t('tunnel.newRule') }}</option><option v-for="rule in profileRules" :key="rule.id" :value="rule.id">{{ rule.name }}</option></select><button v-if="selectedRuleId" type="button" class="button danger" @click="removeSelectedRule">{{ t('tunnel.deleteRule') }}</button></div></label>
           <label class="field full"><span>{{ t('tunnel.name') }}</span><input v-model="form.name" autocomplete="off"></label>
-          <label class="field full"><span>{{ t('tunnel.kind') }}</span><select v-model="form.kind"><option value="local">{{ t('tunnel.local') }}</option><option value="dynamic">{{ t('tunnel.dynamic') }}</option><option value="remote">{{ t('tunnel.remote') }}</option></select></label>
+          <label class="field full"><span>{{ t('tunnel.kind') }}</span><select v-model="form.kind"><option value="local">{{ t('tunnel.local') }}</option><option value="dynamic">{{ t('tunnel.dynamic') }}</option><option value="http_connect">{{ t('tunnel.httpConnect') }}</option><option value="remote">{{ t('tunnel.remote') }}</option></select></label>
           <label class="field"><span>{{ t(form.kind === 'remote' ? 'tunnel.remoteBindHost' : 'tunnel.bindHost') }}</span><input v-model="form.bindHost" spellcheck="false"></label>
           <label class="field"><span>{{ t(form.kind === 'remote' ? 'tunnel.remoteBindPort' : 'tunnel.bindPort') }}</span><input v-model.number="form.bindPort" type="number" :min="form.kind === 'remote' ? 1 : 0" max="65535"></label>
-          <template v-if="form.kind !== 'dynamic'">
+          <template v-if="form.kind !== 'dynamic' && form.kind !== 'http_connect'">
             <label class="field"><span>{{ t(form.kind === 'remote' ? 'tunnel.localTargetHost' : 'tunnel.targetHost') }}</span><input v-model="form.targetHost" spellcheck="false"></label>
             <label class="field"><span>{{ t(form.kind === 'remote' ? 'tunnel.localTargetPort' : 'tunnel.targetPort') }}</span><input v-model.number="form.targetPort" type="number" min="1" max="65535"></label>
           </template>
