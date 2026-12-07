@@ -37,8 +37,10 @@ use russh_sftp::{
     client::{RawSftpSession, error::Error as SftpClientError},
     protocol::{FileAttributes, StatusCode},
 };
+use socket2::{SockRef, TcpKeepalive};
 use thiserror::Error;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
+use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
@@ -971,6 +973,10 @@ impl RusshEngine {
         self.connect_timeout
     }
 
+    pub fn keepalive_interval(&self) -> Option<Duration> {
+        self.keepalive_interval
+    }
+
     pub async fn probe_host_key(
         &self,
         host: &str,
@@ -983,14 +989,10 @@ impl RusshEngine {
             remote_forward_routes: Arc::new(Mutex::new(std::collections::HashMap::new())),
             x11_channel_slot: Arc::new(Mutex::new(None)),
         };
-        let handle = tokio::time::timeout(
-            self.connect_timeout,
-            client::connect(
-                client_config(self.keepalive_interval),
-                (host, port),
-                handler,
-            ),
-        )
+        let handle = tokio::time::timeout(self.connect_timeout, async {
+            let stream = connect_tcp_stream(host, port, self.keepalive_interval).await?;
+            client::connect_stream(client_config(self.keepalive_interval), stream, handler).await
+        })
         .await
         .map_err(|_| SshError::Timeout)??;
         self.finish_host_key_probe(handle, presented).await
@@ -1010,14 +1012,10 @@ impl RusshEngine {
             remote_forward_routes: remote_forward_routes.clone(),
             x11_channel_slot: x11_channel_slot.clone(),
         };
-        let handle = tokio::time::timeout(
-            self.connect_timeout,
-            client::connect(
-                client_config(self.keepalive_interval),
-                (host, port),
-                handler,
-            ),
-        )
+        let handle = tokio::time::timeout(self.connect_timeout, async {
+            let stream = connect_tcp_stream(host, port, self.keepalive_interval).await?;
+            client::connect_stream(client_config(self.keepalive_interval), stream, handler).await
+        })
         .await
         .map_err(|_| SshError::Timeout)??;
         let Some(host_key) = presented.lock().ok().and_then(|slot| slot.clone()) else {
@@ -1366,14 +1364,10 @@ impl RusshEngine {
             remote_forward_routes: remote_forward_routes.clone(),
             x11_channel_slot: x11_channel_slot.clone(),
         };
-        let connect_result = tokio::time::timeout(
-            self.connect_timeout,
-            client::connect(
-                client_config(self.keepalive_interval),
-                (host, port),
-                handler,
-            ),
-        )
+        let connect_result = tokio::time::timeout(self.connect_timeout, async {
+            let stream = connect_tcp_stream(host, port, self.keepalive_interval).await?;
+            client::connect_stream(client_config(self.keepalive_interval), stream, handler).await
+        })
         .await
         .map_err(|_| SshError::Timeout)?;
         let handle = match connect_result {
@@ -1672,11 +1666,38 @@ const COMPAT_HMAC_ORDER: &[mac::Name] = &[
     mac::HMAC_SHA1,
 ];
 
+pub(crate) fn configure_tcp_keepalive(stream: &TcpStream, keepalive_interval: Option<Duration>) {
+    let _ = stream.set_nodelay(true);
+    if let Some(interval) = keepalive_interval {
+        let probe_time = interval.max(Duration::from_secs(10));
+        let probe_interval =
+            (probe_time / 3).clamp(Duration::from_secs(5), Duration::from_secs(15));
+        let keepalive = TcpKeepalive::new()
+            .with_time(probe_time)
+            .with_interval(probe_interval);
+        let _ = SockRef::from(stream).set_tcp_keepalive(&keepalive);
+    }
+}
+
+async fn connect_tcp_stream(
+    host: &str,
+    port: u16,
+    keepalive_interval: Option<Duration>,
+) -> Result<TcpStream, russh::Error> {
+    let stream = TcpStream::connect((host, port)).await?;
+    configure_tcp_keepalive(&stream, keepalive_interval);
+    Ok(stream)
+}
+
 fn client_config(keepalive_interval: Option<Duration>) -> Arc<Config> {
     Arc::new(Config {
-        inactivity_timeout: Some(Duration::from_secs(60)),
+        // Never self-disconnect an idle SSH session on the client side; rely on
+        // SSH keepalive packets and OS TCP keepalive to keep NAT/firewalls open
+        // and let actual transport closure or explicit user disconnect end it.
+        inactivity_timeout: None,
         keepalive_interval,
-        keepalive_max: 3,
+        keepalive_max: 0,
+        nodelay: true,
         preferred: Preferred {
             kex: Cow::Borrowed(COMPAT_KEX_ORDER),
             cipher: Cow::Borrowed(COMPAT_CIPHER_ORDER),
@@ -1878,6 +1899,39 @@ mod tests {
             let _ = self.forward.lock().await.take();
             Ok(true)
         }
+    }
+
+    #[test]
+    fn client_config_disables_client_inactivity_timeout_and_preserves_keepalive() {
+        let with_keepalive = super::client_config(Some(Duration::from_secs(30)));
+        assert_eq!(with_keepalive.inactivity_timeout, None);
+        assert_eq!(
+            with_keepalive.keepalive_interval,
+            Some(Duration::from_secs(30))
+        );
+        assert_eq!(with_keepalive.keepalive_max, 0);
+        assert!(with_keepalive.nodelay);
+
+        let without_keepalive = super::client_config(None);
+        assert_eq!(without_keepalive.inactivity_timeout, None);
+        assert_eq!(without_keepalive.keepalive_interval, None);
+        assert_eq!(without_keepalive.keepalive_max, 0);
+        assert!(without_keepalive.nodelay);
+    }
+
+    #[tokio::test]
+    async fn tcp_keepalive_helper_configures_connected_socket() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("bind loopback listener");
+        let addr = listener.local_addr().expect("listener address");
+        let accept = tokio::spawn(async move { listener.accept().await });
+        let stream =
+            super::connect_tcp_stream("127.0.0.1", addr.port(), Some(Duration::from_secs(15)))
+                .await
+                .expect("connect loopback socket");
+        assert!(stream.nodelay().expect("read TCP_NODELAY"));
+        let _ = accept.await;
     }
 
     #[test]

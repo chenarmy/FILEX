@@ -123,7 +123,7 @@ pub async fn connect_via_proxy(
         let mut stream = TcpStream::connect((spec.proxy_host.trim(), spec.proxy_port))
             .await
             .map_err(|_| SshError::ProxyConnectFailed)?;
-        let _ = stream.set_nodelay(true);
+        crate::configure_tcp_keepalive(&stream, Some(Duration::from_secs(30)));
         match spec.kind {
             ProxyProtocolKind::Socks5 => {
                 handshake_socks5(&mut stream, spec, target_host, target_port).await?;
@@ -150,7 +150,7 @@ pub async fn probe_proxy_endpoint(
         let mut stream = TcpStream::connect((spec.proxy_host.trim(), spec.proxy_port))
             .await
             .map_err(|_| SshError::ProxyConnectFailed)?;
-        let _ = stream.set_nodelay(true);
+        crate::configure_tcp_keepalive(&stream, Some(Duration::from_secs(30)));
         match spec.kind {
             ProxyProtocolKind::Socks5 => {
                 negotiate_socks5_auth(&mut stream, spec).await?;

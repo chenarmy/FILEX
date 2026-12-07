@@ -281,4 +281,30 @@ describe('safe settings repository', () => {
       assistantExecPolicy: 'read_only',
     });
   });
+
+  it('normalizes keepalive, terminal anti-idle, and bounded reconnect attempts', () => {
+    expect(defaultSafeSettings.keepaliveSeconds).toBe(30);
+    expect(defaultSafeSettings.terminalAntiIdleSeconds).toBe(0);
+    expect(defaultSafeSettings.reconnectAttempts).toBe(3);
+
+    expect(normalizeSafeSettings({
+      keepaliveSeconds: 15,
+      terminalAntiIdleSeconds: 180,
+      reconnectAttempts: 10,
+    })).toMatchObject({
+      keepaliveSeconds: 15,
+      terminalAntiIdleSeconds: 180,
+      reconnectAttempts: 10,
+    });
+
+    expect(normalizeSafeSettings({
+      keepaliveSeconds: 45,
+      terminalAntiIdleSeconds: 99,
+      reconnectAttempts: 99,
+    })).toMatchObject({
+      keepaliveSeconds: 30,
+      terminalAntiIdleSeconds: 0,
+      reconnectAttempts: 10,
+    });
+  });
 });

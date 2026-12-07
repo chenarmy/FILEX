@@ -198,6 +198,7 @@ pub fn default_safe_settings() -> SafeSettings {
         paste_protection: true,
         connection_timeout_seconds: 15,
         keepalive_seconds: 30,
+        terminal_anti_idle_seconds: 0,
         reconnect_attempts: 3,
         monitor_interval_seconds: 30,
         reduce_motion: false,
@@ -276,7 +277,8 @@ fn validate_safe_settings(settings: &SafeSettings) -> Result<(), AppError> {
         && [5_000, 10_000, 25_000].contains(&settings.terminal_scrollback)
         && [10, 15, 30, 60].contains(&settings.connection_timeout_seconds)
         && [0, 15, 30, 60].contains(&settings.keepalive_seconds)
-        && settings.reconnect_attempts <= 5
+        && [0, 60, 180, 300].contains(&settings.terminal_anti_idle_seconds)
+        && settings.reconnect_attempts <= 10
         && [15, 30, 60].contains(&settings.monitor_interval_seconds)
         && ["files", "monitor", "session"].contains(&settings.inspector_tab.as_str())
         && ["all", "transfers", "jobs", "tunnels", "events"].contains(&settings.task_tab.as_str())
@@ -2328,6 +2330,36 @@ mod tests {
         )
         .expect("opt-out settings decode");
         assert!(!round_trip.follow_terminal_cwd);
+    }
+
+    #[test]
+    fn terminal_anti_idle_and_reconnect_attempts_validate_and_default_safely() {
+        let mut serialized =
+            serde_json::to_value(default_safe_settings()).expect("settings encode");
+        serialized
+            .as_object_mut()
+            .expect("settings object")
+            .remove("terminalAntiIdleSeconds");
+        let migrated: SafeSettings =
+            serde_json::from_value(serialized).expect("legacy settings decode");
+        assert_eq!(migrated.terminal_anti_idle_seconds, 0);
+
+        for seconds in [0, 60, 180, 300] {
+            let mut settings = default_safe_settings();
+            settings.terminal_anti_idle_seconds = seconds;
+            super::validate_safe_settings(&settings).expect("valid anti-idle interval");
+        }
+        let mut invalid_anti_idle = default_safe_settings();
+        invalid_anti_idle.terminal_anti_idle_seconds = 45;
+        assert!(super::validate_safe_settings(&invalid_anti_idle).is_err());
+
+        let mut ten_retries = default_safe_settings();
+        ten_retries.reconnect_attempts = 10;
+        super::validate_safe_settings(&ten_retries).expect("10 bounded retries allowed");
+
+        let mut too_many_retries = default_safe_settings();
+        too_many_retries.reconnect_attempts = 11;
+        assert!(super::validate_safe_settings(&too_many_retries).is_err());
     }
 
     #[test]

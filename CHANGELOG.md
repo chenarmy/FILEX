@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.1.32] - 2026-12-07
+
+### Fixed
+
+- **SSH Idle Keepalive, OS TCP Keepalive, Terminal Anti-Idle & Auto-Reconnect Reliability / SSH 空闲保活、TCP Keepalive、终端防空闲断开与自动重连修复** (`crates/filex-ssh`, `crates/filex-contracts`, `crates/filex-core`, `src-tauri/src/session_runtime.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/external_launch.rs`, `SettingsDialog.vue`, `sessions.ts`, `safeSettingsRepository.ts`):
+  - Removed the hardcoded 60-second client-side `inactivity_timeout` and relaxed `keepalive_max` to `0` in `filex-ssh` so live SSH sessions (including local bastion proxies that ignore `keepalive@openssh.com` and sessions with keepalive set to `60s` or `off`) are never dropped by the client itself while idle.
+  - Enabled OS-level TCP `SO_KEEPALIVE` (via `socket2`) and `TCP_NODELAY` on both direct and proxied SSH sockets, and synchronized SSH keepalive settings immediately on app startup and whenever settings are saved.
+  - Added an optional **Terminal anti-idle** (`terminalAntiIdleSeconds`: Off / 60s / 180s / 300s) setting that takes effect immediately on connected SSH sessions (sending a NUL byte after idle periods to prevent remote `TMOUT` / bastion idle logouts, with RAII cleanup on disconnect), exposed the `15s` keepalive option in Settings, expanded bounded auto-reconnect up to `10` attempts, and fixed `autoReconnect` bugs where a first failed attempt (`failed` state) or concurrent disconnects sharing `busy` aborted remaining retries.
+
 ## [0.1.31] - 2026-12-06
 
 ### Added

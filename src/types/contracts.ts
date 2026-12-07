@@ -1103,6 +1103,7 @@ export interface SafeSettings {
   pasteProtection: boolean;
   connectionTimeoutSeconds: number;
   keepaliveSeconds: number;
+  terminalAntiIdleSeconds: number;
   reconnectAttempts: number;
   monitorIntervalSeconds: number;
   reduceMotion: boolean;

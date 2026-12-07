@@ -247,10 +247,7 @@ pub(crate) mod commands {
         sessions: State<'_, SessionRuntime>,
     ) -> Result<OperationResult<HostKeyChallenge>, ()> {
         if let Ok(settings) = settings.load() {
-            let _ = sessions.configure_ssh(
-                settings.connection_timeout_seconds,
-                settings.keepalive_seconds,
-            );
+            let _ = sessions.configure_from_settings(&settings);
         }
         let stored = match launches.take(&launch_id) {
             Ok(stored) => stored,
@@ -289,10 +286,7 @@ pub(crate) mod commands {
         settings: State<'_, SettingsService>,
     ) -> Result<OperationResult<SessionConnectionProgress>, ()> {
         if let Ok(settings) = settings.load() {
-            let _ = sessions.configure_ssh(
-                settings.connection_timeout_seconds,
-                settings.keepalive_seconds,
-            );
+            let _ = sessions.configure_from_settings(&settings);
         }
         let profile = match sessions.quick_profile(&session_id) {
             Ok(Some(profile)) => profile,

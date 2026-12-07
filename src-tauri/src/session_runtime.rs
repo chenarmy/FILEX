@@ -5,7 +5,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, RwLock,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU16, AtomicU64, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -32,9 +32,9 @@ use filex_contracts::{
     OpsSnapshot, ProcessEntry, ProcessPlatform, ProcessSignal, ProcessSnapshot, ProcessSortBy,
     RemoteDirectoryListing, RemoteDirectoryUsage, RemoteFileEntry, RemotePermissionScope,
     RemotePermissionUpdateResult, RemoteState, RemoteTextPreview, RemoteTextSaveResult,
-    ResolvedLinkTarget, RouteEntry, SessionConnectionProgress, SessionKind, SessionState,
-    SessionSummary, SystemMonitorSnapshot, TransferDirection, TransferResumeState, TransferTask,
-    TunnelKind, TunnelState, TunnelSummary, capabilities_for_ssh,
+    ResolvedLinkTarget, RouteEntry, SafeSettings, SessionConnectionProgress, SessionKind,
+    SessionState, SessionSummary, SystemMonitorSnapshot, TransferDirection, TransferResumeState,
+    TransferTask, TunnelKind, TunnelState, TunnelSummary, capabilities_for_ssh,
 };
 use filex_core::{HostTrustService, SessionMachine, next_copy_candidate_name, parse_monitor_probe};
 use filex_ssh::{
@@ -70,6 +70,7 @@ pub(crate) const REMOTE_DU_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct SessionRuntime {
     engine: RwLock<RusshEngine>,
+    terminal_anti_idle_seconds: Arc<AtomicU16>,
     machines: Mutex<HashMap<String, SessionMachine>>,
     presented_keys: Mutex<HashMap<String, PresentedHostKey>>,
     probed_handles: AsyncMutex<HashMap<String, ProbedSshHandle>>,
@@ -91,6 +92,53 @@ struct RuntimeConnection {
     session: Arc<ConnectedSshSession>,
     terminal: Arc<AsyncMutex<TerminalInput>>,
     upstream_sessions: Vec<Arc<ConnectedSshSession>>,
+    last_terminal_input_ms: Arc<AtomicU64>,
+    anti_idle_task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for RuntimeConnection {
+    fn drop(&mut self) {
+        self.anti_idle_task.abort();
+    }
+}
+
+fn spawn_terminal_anti_idle_task(
+    session: Arc<ConnectedSshSession>,
+    terminal: Arc<AsyncMutex<TerminalInput>>,
+    last_terminal_input_ms: Arc<AtomicU64>,
+    anti_idle_seconds: Arc<AtomicU16>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_secs(10));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            if session.is_closed() {
+                break;
+            }
+            let interval_secs = anti_idle_seconds.load(Ordering::Relaxed);
+            if interval_secs == 0 {
+                continue;
+            }
+            let now_ms = crate::elevated_access::current_epoch_ms();
+            let last_ms = last_terminal_input_ms.load(Ordering::Relaxed);
+            if now_ms.saturating_sub(last_ms) < u64::from(interval_secs) * 1_000 {
+                continue;
+            }
+            let Ok(guard) = tokio::time::timeout(Duration::from_secs(2), terminal.lock()).await
+            else {
+                continue;
+            };
+            if guard.write(vec![0u8]).await.is_err() {
+                break;
+            }
+            last_terminal_input_ms.store(
+                crate::elevated_access::current_epoch_ms(),
+                Ordering::Relaxed,
+            );
+        }
+    })
 }
 
 pub(crate) struct ExternalEditCopy {
@@ -484,6 +532,7 @@ impl Default for SessionRuntime {
     fn default() -> Self {
         Self {
             engine: RwLock::new(RusshEngine::default()),
+            terminal_anti_idle_seconds: Arc::new(AtomicU16::new(0)),
             machines: Mutex::new(HashMap::new()),
             presented_keys: Mutex::new(HashMap::new()),
             probed_handles: AsyncMutex::new(HashMap::new()),
@@ -589,6 +638,39 @@ impl SessionRuntime {
             keepalive,
         );
         Ok(())
+    }
+
+    pub fn configure_from_settings(&self, settings: &SafeSettings) -> Result<(), AppError> {
+        self.terminal_anti_idle_seconds
+            .store(settings.terminal_anti_idle_seconds, Ordering::Relaxed);
+        self.configure_ssh(
+            settings.connection_timeout_seconds,
+            settings.keepalive_seconds,
+        )
+    }
+
+    fn build_runtime_connection(
+        &self,
+        session: Arc<ConnectedSshSession>,
+        terminal: TerminalInput,
+        upstream_sessions: Vec<Arc<ConnectedSshSession>>,
+    ) -> RuntimeConnection {
+        let terminal = Arc::new(AsyncMutex::new(terminal));
+        let last_terminal_input_ms =
+            Arc::new(AtomicU64::new(crate::elevated_access::current_epoch_ms()));
+        let anti_idle_task = spawn_terminal_anti_idle_task(
+            session.clone(),
+            terminal.clone(),
+            last_terminal_input_ms.clone(),
+            self.terminal_anti_idle_seconds.clone(),
+        );
+        RuntimeConnection {
+            session,
+            terminal,
+            upstream_sessions,
+            last_terminal_input_ms,
+            anti_idle_task,
+        }
     }
 
     pub fn validate_profile_support(profile: &ConnectionProfile) -> Result<(), AppError> {
@@ -848,11 +930,7 @@ impl SessionRuntime {
         };
         self.connections.lock().await.insert(
             session_id.to_owned(),
-            RuntimeConnection {
-                session: Arc::new(connected),
-                terminal: Arc::new(AsyncMutex::new(terminal)),
-                upstream_sessions: Vec::new(),
-            },
+            self.build_runtime_connection(Arc::new(connected), terminal, Vec::new()),
         );
         let summary = self.transition(session_id, SessionState::Connected)?;
         Ok((summary, output))
@@ -945,11 +1023,7 @@ impl SessionRuntime {
         };
         self.connections.lock().await.insert(
             session_id.to_owned(),
-            RuntimeConnection {
-                session: Arc::new(connected),
-                terminal: Arc::new(AsyncMutex::new(terminal)),
-                upstream_sessions: Vec::new(),
-            },
+            self.build_runtime_connection(Arc::new(connected), terminal, Vec::new()),
         );
         let summary = self.transition(session_id, SessionState::Connected)?;
         Ok((summary, output))
@@ -1026,11 +1100,7 @@ impl SessionRuntime {
         };
         self.connections.lock().await.insert(
             session_id.to_owned(),
-            RuntimeConnection {
-                session: Arc::new(connected),
-                terminal: Arc::new(AsyncMutex::new(terminal)),
-                upstream_sessions: Vec::new(),
-            },
+            self.build_runtime_connection(Arc::new(connected), terminal, Vec::new()),
         );
         let summary = self.transition(session_id, SessionState::Connected)?;
         Ok((summary, output))
@@ -1485,11 +1555,7 @@ impl SessionRuntime {
             .insert(new_session_id.clone(), machine);
         self.connections.lock().await.insert(
             new_session_id.clone(),
-            RuntimeConnection {
-                session: ssh_session,
-                terminal: Arc::new(AsyncMutex::new(terminal)),
-                upstream_sessions,
-            },
+            self.build_runtime_connection(ssh_session, terminal, upstream_sessions),
         );
         if let Some(quick_profile) = self.quick_profile(source_session_id)?
             && let Err(error) = self.bind_quick_profile(&new_session_id, quick_profile)
@@ -1810,11 +1876,7 @@ impl SessionRuntime {
         };
         self.connections.lock().await.insert(
             session_id.to_owned(),
-            RuntimeConnection {
-                session: Arc::new(connected),
-                terminal: Arc::new(AsyncMutex::new(terminal)),
-                upstream_sessions: route.upstream_sessions,
-            },
+            self.build_runtime_connection(Arc::new(connected), terminal, route.upstream_sessions),
         );
         if let Ok(mut presented) = self.presented_keys.lock() {
             presented.remove(session_id);
@@ -2127,18 +2189,28 @@ impl SessionRuntime {
         encoding_label: &str,
     ) -> Result<(), AppError> {
         let data = crate::text_encoding::encode_terminal_bytes(&data, encoding_label)?;
-        let terminal = {
+        let (terminal, last_input_ms) = {
             let connections = self.connections.lock().await;
             connections
                 .get(session_id)
-                .map(|connection| connection.terminal.clone())
+                .map(|connection| {
+                    (
+                        connection.terminal.clone(),
+                        connection.last_terminal_input_ms.clone(),
+                    )
+                })
                 .ok_or_else(session_not_found_error)?
         };
         let terminal = terminal.lock().await;
         terminal
             .write(data)
             .await
-            .map_err(|error| ssh_error(&error))
+            .map_err(|error| ssh_error(&error))?;
+        last_input_ms.store(
+            crate::elevated_access::current_epoch_ms(),
+            Ordering::Relaxed,
+        );
+        Ok(())
     }
 
     pub async fn resize_terminal(
@@ -2150,18 +2222,28 @@ impl SessionRuntime {
         if columns == 0 || rows == 0 || columns > 1000 || rows > 1000 {
             return Err(invalid_terminal_size_error());
         }
-        let terminal = {
+        let (terminal, last_input_ms) = {
             let connections = self.connections.lock().await;
             connections
                 .get(session_id)
-                .map(|connection| connection.terminal.clone())
+                .map(|connection| {
+                    (
+                        connection.terminal.clone(),
+                        connection.last_terminal_input_ms.clone(),
+                    )
+                })
                 .ok_or_else(session_not_found_error)?
         };
         let terminal = terminal.lock().await;
         terminal
             .resize(columns, rows)
             .await
-            .map_err(|error| ssh_error(&error))
+            .map_err(|error| ssh_error(&error))?;
+        last_input_ms.store(
+            crate::elevated_access::current_epoch_ms(),
+            Ordering::Relaxed,
+        );
+        Ok(())
     }
 
     pub async fn remote_closed(&self, session_id: &str) -> Result<SessionSummary, AppError> {

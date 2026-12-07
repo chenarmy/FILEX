@@ -2895,11 +2895,13 @@ fn load_safe_settings(settings: State<'_, SettingsService>) -> OperationResult<S
 async fn save_safe_settings(
     app: tauri::AppHandle,
     settings: State<'_, SettingsService>,
+    sessions: State<'_, SessionRuntime>,
     mcp: State<'_, McpDiagnosticsRuntime>,
     input: SafeSettings,
 ) -> Result<OperationResult<SafeSettings>, ()> {
     match settings.save(input) {
         Ok(saved) => {
+            let _ = sessions.configure_from_settings(&saved);
             let _ = mcp
                 .sync_config(
                     app,
@@ -3250,10 +3252,7 @@ async fn probe_quick_session_host_key(
     sessions: State<'_, SessionRuntime>,
 ) -> Result<OperationResult<HostKeyChallenge>, ()> {
     if let Ok(settings) = settings.load() {
-        let _ = sessions.configure_ssh(
-            settings.connection_timeout_seconds,
-            settings.keepalive_seconds,
-        );
+        let _ = sessions.configure_from_settings(&settings);
     }
     let profile = match quick_connection_profile(input) {
         Ok(profile) => profile,
@@ -3288,10 +3287,7 @@ async fn probe_session_host_key(
     sessions: State<'_, SessionRuntime>,
 ) -> Result<OperationResult<HostKeyChallenge>, ()> {
     if let Ok(settings) = settings.load() {
-        let _ = sessions.configure_ssh(
-            settings.connection_timeout_seconds,
-            settings.keepalive_seconds,
-        );
+        let _ = sessions.configure_from_settings(&settings);
     }
     let profile = match profiles.get(&profile_id) {
         Ok(profile) => profile,
@@ -3336,10 +3332,7 @@ async fn reprobe_session_host_key(
     sessions: State<'_, SessionRuntime>,
 ) -> Result<OperationResult<HostKeyChallenge>, ()> {
     if let Ok(settings) = settings.load() {
-        let _ = sessions.configure_ssh(
-            settings.connection_timeout_seconds,
-            settings.keepalive_seconds,
-        );
+        let _ = sessions.configure_from_settings(&settings);
     }
     match sessions.quick_profile(&session_id) {
         Ok(Some(profile)) => {
@@ -3459,10 +3452,7 @@ async fn connect_password_session(
     settings: State<'_, SettingsService>,
 ) -> Result<OperationResult<SessionConnectionProgress>, ()> {
     if let Ok(settings) = settings.load() {
-        let _ = sessions.configure_ssh(
-            settings.connection_timeout_seconds,
-            settings.keepalive_seconds,
-        );
+        let _ = sessions.configure_from_settings(&settings);
     }
     let (route, profile) = match route_auth_context(&session_id, &sessions, &profiles, &keys).await
     {
@@ -3526,10 +3516,7 @@ async fn connect_quick_password_session(
     settings: State<'_, SettingsService>,
 ) -> Result<OperationResult<SessionConnectionProgress>, ()> {
     if let Ok(settings) = settings.load() {
-        let _ = sessions.configure_ssh(
-            settings.connection_timeout_seconds,
-            settings.keepalive_seconds,
-        );
+        let _ = sessions.configure_from_settings(&settings);
     }
     let password = Zeroizing::new(password);
     if password.is_empty() {
@@ -3608,10 +3595,7 @@ async fn connect_private_key_session(
     settings: State<'_, SettingsService>,
 ) -> Result<OperationResult<SessionConnectionProgress>, ()> {
     if let Ok(settings) = settings.load() {
-        let _ = sessions.configure_ssh(
-            settings.connection_timeout_seconds,
-            settings.keepalive_seconds,
-        );
+        let _ = sessions.configure_from_settings(&settings);
     }
     let (route, profile) = match route_auth_context(&session_id, &sessions, &profiles, &keys).await
     {
@@ -3691,10 +3675,7 @@ async fn connect_agent_session(
     settings: State<'_, SettingsService>,
 ) -> Result<OperationResult<SessionConnectionProgress>, ()> {
     if let Ok(settings) = settings.load() {
-        let _ = sessions.configure_ssh(
-            settings.connection_timeout_seconds,
-            settings.keepalive_seconds,
-        );
+        let _ = sessions.configure_from_settings(&settings);
     }
     let (route, profile) = match route_auth_context(&session_id, &sessions, &profiles, &keys).await
     {
@@ -6603,7 +6584,9 @@ pub fn run() {
             app.manage(LocalTerminalRuntime::default());
             app.manage(remote_desktop_runtime::RemoteDesktopRuntime::default());
             app.manage(non_ssh_runtime::NonSshRuntime::default());
-            app.manage(SessionRuntime::default());
+            let session_runtime = SessionRuntime::default();
+            let _ = session_runtime.configure_from_settings(&initial_settings);
+            app.manage(session_runtime);
             app.manage(RemoteJobRuntime::default());
             app.manage(ExternalEditorRuntime::default());
             let external_launches = ExternalLaunchRuntime::default();

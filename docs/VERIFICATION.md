@@ -1,5 +1,26 @@
 # FILEX verification evidence
 
+## 2026-12-07 — SSH idle keepalive, OS TCP keepalive, terminal anti-idle, and auto-reconnect reliability (v0.1.32)
+
+- Scope: removed hardcoded 60-second client-side `inactivity_timeout` and relaxed `keepalive_max` to `0` in `crates/filex-ssh/src/lib.rs`, enabled OS-level TCP `SO_KEEPALIVE` (`socket2`) and `TCP_NODELAY` on direct and proxied SSH sockets (`crates/filex-ssh/src/lib.rs`, `crates/filex-ssh/src/proxy.rs`), added optional `SafeSettings.terminalAntiIdleSeconds` (`0 / 60 / 180 / 300` seconds) with immediate live-session effect and RAII cleanup on disconnect (`crates/filex-contracts`, `crates/filex-core`, `src-tauri/src/session_runtime.rs`), synced SSH keepalive settings immediately on startup and `save_safe_settings` (`src-tauri/src/lib.rs`, `src-tauri/src/external_launch.rs`), exposed `15s` keepalive, terminal anti-idle, and up to `10` bounded reconnect attempts in `SettingsDialog.vue`, fixed `autoReconnect` retry loops on `failed` state and concurrent `busy` disconnects (`src/stores/sessions.ts`), updated `CHANGELOG.md`, synchronized workspace manifests and `Cargo.lock` to `0.1.32`, and built the local Windows NSIS installer.
+- Artifact: `D:\FILEX\target\release\bundle\nsis\FILEX_0.1.32_x64-setup.exe` (`19,596,704` bytes / `18.69 MiB`, SHA-256 `50639D10C5D91BD97890309AC12A3642B17AEE274A016BFE5C00D9DB18646C29`, unsigned local NSIS build).
+- Scope limits preserved honestly: cross-platform signed installers and `latest.json` verification run inside `.github/workflows/release.yml` upon pushing tag `v0.1.32`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Version sync | `pnpm.cmd version:check` | Passed (`0.1.32`) |
+| Release notes | `node scripts/release-notes.mjs v0.1.32` | Passed |
+| Windows NSIS bundle | `pnpm.cmd tauri build --bundles nsis` | Passed (`FILEX_0.1.32_x64-setup.exe`, 18.69 MiB) |
+| TypeScript | `pnpm.cmd typecheck` | Passed (0 errors) |
+| ESLint | `pnpm.cmd lint` | Passed (0 warnings) |
+| Frontend unit tests | `pnpm.cmd test` | Passed, 43 files and 189 tests |
+| Production bundle | `pnpm.cmd build` | Passed |
+| Rust format | `cargo fmt --all -- --check` | Passed |
+| Rust locked check | `cargo check --workspace --locked` | Passed |
+| Rust workspace tests | `cargo test --workspace --locked` | Passed, 140 tests |
+| Rust Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | Passed (0 warnings) |
+| Diff hygiene | `git diff --check` | Passed |
+
 ## 2026-12-06 — Unified multi-protocol Add/Edit Connection dialog, sidebar type filters, and protocol icons (v0.1.31)
 
 - Scope: consolidated `SSH`, `VNC`, `RDP`, `FTPS / FTP`, `Telnet`, `Serial`, and saved `Local Terminal` presets (`src/stores/localTerminals.ts`) into the single unified `AddProfileDialog.vue` (with a pinned 4-column protocol selector bar, `640px` dialog width, `14px 16px` form grid spacing, and scoped `:hover:not(:disabled):not(.active)` pill highlight), unified all connection types in `ConnectionsPane.vue` (`src/domain/unifiedConnections.ts`, `ConnectionContextMenu.vue`) with `22×22` color-coded protocol icons, protocol badges, wrapping connection-type filter chips (`All`, `SSH`, `VNC`, `RDP`, `FTPS / FTP`, `Telnet`, `Serial`, `Local`), and `ProtocolConnectDialog.vue` for VNC/RDP/FTPS TLS verification & password entry; retired redundant `RemoteDesktopDialog.vue` and `ProtocolsDialog.vue`; updated `docs/PRODUCT_DESIGN.md`, `docs/ROADMAP.md`, and `CHANGELOG.md`; synchronized workspace manifests and `Cargo.lock` to `0.1.31` and built the local Windows NSIS installer.

@@ -731,6 +731,25 @@ export const useSessionsStore = defineStore('sessions', () => {
     }
   }
 
+  async function waitUntilNotBusy(sessionId: string): Promise<boolean> {
+    const maxWaitMs = 10_000;
+    const stepMs = 150;
+    let waitedMs = 0;
+    while (busy.value && waitedMs < maxWaitMs) {
+      if (
+        suppressAutoReconnect.has(sessionId)
+        || passwordProfileId.value
+        || privateKeyPassphraseProfileId.value
+        || challenge.value
+      ) {
+        return false;
+      }
+      await new Promise<void>((resolve) => window.setTimeout(resolve, stepMs));
+      waitedMs += stepMs;
+    }
+    return !busy.value;
+  }
+
   async function autoReconnect(sessionId: string): Promise<void> {
     if (autoReconnectInFlight.has(sessionId) || suppressAutoReconnect.has(sessionId)) return;
     const attempts = useSettingsStore().value.reconnectAttempts;
@@ -739,10 +758,21 @@ export const useSessionsStore = defineStore('sessions', () => {
     try {
       for (let attempt = 0; attempt < attempts; attempt += 1) {
         const session = summaries.value.find((item) => item.id === sessionId);
-        if (!session || session.state !== 'disconnected' || passwordProfileId.value || privateKeyPassphraseProfileId.value || challenge.value) return;
-        const baseDelay = Math.min(8_000, 500 * (2 ** attempt));
+        if (
+          !session
+          || !['disconnected', 'failed'].includes(session.state)
+          || passwordProfileId.value
+          || privateKeyPassphraseProfileId.value
+          || challenge.value
+        ) {
+          return;
+        }
+        const baseDelay = Math.min(15_000, 1_000 * (2 ** attempt));
         const jitter = 0.75 + Math.random() * 0.5;
         await new Promise<void>((resolve) => window.setTimeout(resolve, baseDelay * jitter));
+        if (suppressAutoReconnect.has(sessionId)) return;
+        const ready = await waitUntilNotBusy(sessionId);
+        if (!ready || suppressAutoReconnect.has(sessionId)) return;
         await reconnectSession(sessionId, true);
         if (suppressAutoReconnect.has(sessionId)) return;
         const next = summaries.value.find((item) => item.id === sessionId);
