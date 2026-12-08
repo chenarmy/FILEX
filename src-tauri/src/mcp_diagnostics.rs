@@ -9,7 +9,9 @@ use filex_contracts::{
     AppError, McpAccessMode, McpServerStatus, OperationResult, ProcessSortBy, RemoteState,
     SessionSummary,
 };
+use filex_credentials::{CredentialError, CredentialKind, CredentialStore};
 use filex_local_terminal::LocalTerminalRuntime;
+use filex_storage::SqliteProfileRepository;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -27,7 +29,7 @@ use crate::{
         AssistantCommandExecutionResult, AssistantCommandRisk, classify_assistant_command,
         references_sensitive_target,
     },
-    session_runtime::SessionRuntime,
+    session_runtime::{McpUploadRequest, SessionRuntime},
 };
 
 const MAX_RING_BYTES_PER_SESSION: usize = 256 * 1024;
@@ -37,6 +39,9 @@ const MAX_HTTP_BODY_BYTES: usize = 64 * 1024;
 const HTTP_IO_TIMEOUT: Duration = Duration::from_secs(15);
 const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 const DEFAULT_MCP_PORT: u16 = 19_375;
+const MCP_AUTH_TOKEN_REF_KEY: &str = "mcp_auth_token_ref";
+const MCP_UPLOAD_MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+const MCP_UPLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Default)]
 pub struct TerminalOutputRing {
@@ -185,29 +190,130 @@ struct McpRunningServer {
     handle: tauri::async_runtime::JoinHandle<()>,
 }
 
+struct McpTokenPersistence {
+    repository: Arc<SqliteProfileRepository>,
+    credentials: Arc<dyn CredentialStore>,
+}
+
+impl McpTokenPersistence {
+    fn new(
+        repository: Arc<SqliteProfileRepository>,
+        credentials: Arc<dyn CredentialStore>,
+    ) -> Self {
+        Self {
+            repository,
+            credentials,
+        }
+    }
+
+    fn read_saved_reference(&self) -> Option<String> {
+        self.repository
+            .read_app_setting(MCP_AUTH_TOKEN_REF_KEY)
+            .ok()
+            .flatten()
+            .map(|value| value.trim().to_owned())
+            .filter(|reference| CredentialKind::McpAuthToken.matches_reference(reference))
+    }
+
+    fn load_or_create(&self) -> String {
+        if let Some(reference) = self.read_saved_reference() {
+            match self.credentials.get(&reference) {
+                Ok(secret) if !secret.expose().trim().is_empty() => {
+                    return secret.expose().to_owned();
+                }
+                Ok(_) | Err(CredentialError::NotFound) | Err(CredentialError::InvalidReference) => {
+                }
+                Err(
+                    CredentialError::Locked
+                    | CredentialError::Unavailable
+                    | CredentialError::Unsupported,
+                ) => {
+                    return generate_auth_token();
+                }
+            }
+        }
+
+        let token = generate_auth_token();
+        let previous_reference = self.read_saved_reference();
+        if let Ok(new_reference) = self.credentials.put(CredentialKind::McpAuthToken, &token) {
+            if self
+                .repository
+                .write_app_setting(MCP_AUTH_TOKEN_REF_KEY, &new_reference)
+                .is_ok()
+            {
+                if let Some(old_reference) = previous_reference
+                    && old_reference != new_reference
+                {
+                    let _ = self.credentials.delete(&old_reference);
+                }
+            } else {
+                let _ = self.credentials.delete(&new_reference);
+            }
+        }
+        token
+    }
+
+    fn rotate(&self) -> Result<String, AppError> {
+        let previous_reference = self.read_saved_reference();
+        let new_token = generate_auth_token();
+        match self
+            .credentials
+            .put(CredentialKind::McpAuthToken, &new_token)
+        {
+            Ok(new_reference) => {
+                if let Err(error) = self
+                    .repository
+                    .write_app_setting(MCP_AUTH_TOKEN_REF_KEY, &new_reference)
+                {
+                    let _ = self.credentials.delete(&new_reference);
+                    return Err(error);
+                }
+                if let Some(old_reference) = previous_reference
+                    && old_reference != new_reference
+                {
+                    let _ = self.credentials.delete(&old_reference);
+                }
+                Ok(new_token)
+            }
+            Err(CredentialError::Unavailable | CredentialError::Unsupported)
+                if previous_reference.is_none() =>
+            {
+                Ok(new_token)
+            }
+            Err(error) => Err(crate::map_credential_error(&error)),
+        }
+    }
+}
+
 struct McpStateInner {
     enabled: bool,
     port: u16,
     access_mode: McpAccessMode,
-    auth_token: String,
+    auth_token: Option<String>,
     error: Option<String>,
     server: Option<McpRunningServer>,
 }
 
 pub struct McpDiagnosticsRuntime {
     data_directory: PathBuf,
+    token_store: McpTokenPersistence,
     inner: AsyncMutex<McpStateInner>,
 }
 
 impl McpDiagnosticsRuntime {
-    pub fn new(data_directory: PathBuf) -> Self {
+    pub fn new(
+        data_directory: PathBuf,
+        repository: Arc<SqliteProfileRepository>,
+        credentials: Arc<dyn CredentialStore>,
+    ) -> Self {
         Self {
             data_directory,
+            token_store: McpTokenPersistence::new(repository, credentials),
             inner: AsyncMutex::new(McpStateInner {
                 enabled: false,
                 port: DEFAULT_MCP_PORT,
                 access_mode: McpAccessMode::ReadOnly,
-                auth_token: generate_auth_token(),
+                auth_token: None,
                 error: None,
                 server: None,
             }),
@@ -244,11 +350,19 @@ impl McpDiagnosticsRuntime {
             return build_status(&inner);
         }
 
+        let token = match inner.auth_token.clone() {
+            Some(existing) => existing,
+            None => {
+                let loaded = self.token_store.load_or_create();
+                inner.auth_token = Some(loaded.clone());
+                loaded
+            }
+        };
+
         let bind_addr = format!("127.0.0.1:{port}");
         match TcpListener::bind(&bind_addr).await {
             Ok(listener) => {
                 let cancellation = CancellationToken::new();
-                let token = inner.auth_token.clone();
                 let endpoint_url = format!("http://{bind_addr}/mcp");
                 let _ = write_discovery_file(
                     &self.data_directory,
@@ -275,17 +389,18 @@ impl McpDiagnosticsRuntime {
         build_status(&inner)
     }
 
-    pub async fn regenerate_token(&self, app: AppHandle) -> McpServerStatus {
+    pub async fn regenerate_token(&self, app: AppHandle) -> Result<McpServerStatus, AppError> {
         let (enabled, port, access_mode) = {
             let mut inner = self.inner.lock().await;
-            inner.auth_token = generate_auth_token();
+            let new_token = self.token_store.rotate()?;
+            inner.auth_token = Some(new_token);
             if let Some(running) = inner.server.take() {
                 running.cancellation.cancel();
                 running.handle.abort();
             }
             (inner.enabled, inner.port, inner.access_mode)
         };
-        self.sync_config(app, enabled, port, access_mode).await
+        Ok(self.sync_config(app, enabled, port, access_mode).await)
     }
 
     pub async fn status(&self) -> McpServerStatus {
@@ -325,7 +440,7 @@ fn build_status(inner: &McpStateInner) -> McpServerStatus {
         access_mode: inner.access_mode,
         bind_address,
         endpoint_url,
-        auth_token: inner.enabled.then(|| inner.auth_token.clone()),
+        auth_token: inner.enabled.then(|| inner.auth_token.clone()).flatten(),
         cli_command: format!("\"{exe_display}\" --mcp"),
         error: inner.error.clone(),
     }
@@ -658,6 +773,15 @@ pub fn mcp_tools_schema(access_mode: McpAccessMode) -> Value {
             }
             McpAccessMode::ReadOnly => unreachable!(),
         };
+        let upload_description = match access_mode {
+            McpAccessMode::NonDestructive => {
+                "NON-DESTRUCTIVE ACCESS: upload a local regular file (up to 256 MiB) to a connected SSH session over SFTP using atomic staging and commit. Set overwrite=true to replace an existing file. Sensitive local source files and sensitive remote target paths are blocked."
+            }
+            McpAccessMode::FullAccess => {
+                "FULL ACCESS: upload a local regular file (up to 256 MiB) to a connected SSH session over SFTP using atomic staging and commit. Set overwrite=true to replace an existing file. Sensitive local source files remain blocked."
+            }
+            McpAccessMode::ReadOnly => unreachable!(),
+        };
         tools.push(json!({
             "name": "run_command",
             "description": description,
@@ -668,6 +792,21 @@ pub fn mcp_tools_schema(access_mode: McpAccessMode) -> Value {
                     "command": { "type": "string", "description": "Non-interactive command to run. Output is capped at 32 KiB and execution at 15 seconds." }
                 },
                 "required": ["sessionId", "command"],
+                "additionalProperties": false
+            }
+        }));
+        tools.push(json!({
+            "name": "upload_remote_file",
+            "description": upload_description,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sessionId": { "type": "string", "description": "Target connected SSH session ID." },
+                    "localPath": { "type": "string", "description": "Local file path on this machine to upload (regular file, max 256 MiB)." },
+                    "remotePath": { "type": "string", "description": "Destination file path (or existing remote directory path) on the connected SSH host." },
+                    "overwrite": { "type": "boolean", "default": false, "description": "Whether to atomically replace an existing remote file. Defaults to false." }
+                },
+                "required": ["sessionId", "localPath", "remotePath"],
                 "additionalProperties": false
             }
         }));
@@ -985,6 +1124,77 @@ async fn call_mcp_tool(
                 Err(err) => tool_error(format!("Remote file read failed: {}", err.code)),
             }
         }
+        "upload_remote_file" => {
+            if access_mode == McpAccessMode::ReadOnly {
+                return tool_error(
+                    "Rejected by FILEX MCP security policy: file upload is disabled in read-only mode. Select Non-destructive or Full access in FILEX Settings first.",
+                );
+            }
+            let Some(session_id) = args.get("sessionId").and_then(Value::as_str) else {
+                return tool_error("Missing required parameter: sessionId");
+            };
+            let Some(local_path_raw) = args.get("localPath").and_then(Value::as_str) else {
+                return tool_error("Missing required parameter: localPath");
+            };
+            let Some(remote_path) = args.get("remotePath").and_then(Value::as_str) else {
+                return tool_error("Missing required parameter: remotePath");
+            };
+            let overwrite = args
+                .get("overwrite")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+
+            let local_path = match validate_mcp_upload_local_file(local_path_raw) {
+                Ok(path) => path,
+                Err(reason) => return tool_error(reason),
+            };
+            if let Err(reason) = validate_mcp_upload_remote_path(remote_path, access_mode) {
+                return tool_error(reason);
+            }
+
+            match app
+                .state::<SessionRuntime>()
+                .upload_local_file_for_mcp(
+                    McpUploadRequest {
+                        session_id,
+                        local_path: &local_path,
+                        remote_path,
+                        overwrite,
+                        max_bytes: MCP_UPLOAD_MAX_FILE_BYTES,
+                        timeout: MCP_UPLOAD_TIMEOUT,
+                    },
+                    |resolved| validate_mcp_upload_remote_path(resolved, access_mode),
+                )
+                .await
+            {
+                Ok(result) => tool_json_ok(&result),
+                Err(err) => match err.code.as_str() {
+                    "TRANSFER_CONFLICT" => tool_error(
+                        "Remote file already exists. Pass overwrite: true to replace it atomically.",
+                    ),
+                    "MCP_UPLOAD_TOO_LARGE" => tool_error(format!(
+                        "Local file exceeds the MCP upload limit of {} MiB.",
+                        MCP_UPLOAD_MAX_FILE_BYTES / (1024 * 1024)
+                    )),
+                    "LOCAL_FILE_NOT_FOUND" => {
+                        tool_error("Local file does not exist or could not be read.")
+                    }
+                    "LOCAL_FILE_NOT_REGULAR" => tool_error(
+                        "Local path must point to a regular file (directories are not supported).",
+                    ),
+                    "SFTP_TARGET_IS_DIRECTORY" => {
+                        tool_error("Remote target path is a directory, not a file.")
+                    }
+                    "MCP_REMOTE_PATH_BLOCKED" => tool_error(
+                        "Rejected by FILEX MCP security policy: resolved remote path targets a sensitive location.",
+                    ),
+                    "MCP_UPLOAD_TIMEOUT" => {
+                        tool_error("Remote file upload timed out before completing.")
+                    }
+                    _ => tool_error(format!("Remote file upload failed: {}", err.code)),
+                },
+            }
+        }
         other => tool_error(format!("Unknown MCP tool: {other}")),
     }
 }
@@ -1049,6 +1259,75 @@ pub fn validate_mcp_read_path(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn validate_mcp_upload_local_path(path: &str) -> Result<PathBuf, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() || trimmed.len() > 4_096 || trimmed.contains('\0') {
+        return Err("Invalid local file path.".to_owned());
+    }
+    let normalized = trimmed.replace('\\', "/");
+    if references_sensitive_target(&normalized) {
+        return Err(
+            "Rejected by FILEX MCP security policy: sensitive local files cannot be uploaded via MCP."
+                .to_owned(),
+        );
+    }
+    Ok(PathBuf::from(trimmed))
+}
+
+fn validate_mcp_upload_local_file(path: &str) -> Result<PathBuf, String> {
+    let local_path = validate_mcp_upload_local_path(path)?;
+    let canonical = std::fs::canonicalize(&local_path)
+        .map_err(|_| "Local file does not exist or could not be read.".to_owned())?;
+    let canonical_normalized = canonical.to_string_lossy().replace('\\', "/");
+    if references_sensitive_target(&canonical_normalized) {
+        return Err(
+            "Rejected by FILEX MCP security policy: sensitive local files cannot be uploaded via MCP."
+                .to_owned(),
+        );
+    }
+    let metadata = std::fs::metadata(&canonical)
+        .map_err(|_| "Local file does not exist or could not be read.".to_owned())?;
+    if !metadata.is_file() {
+        return Err(
+            "Local path must point to a regular file (directories are not supported).".to_owned(),
+        );
+    }
+    if metadata.len() > MCP_UPLOAD_MAX_FILE_BYTES {
+        return Err(format!(
+            "Local file exceeds the MCP upload limit of {} MiB.",
+            MCP_UPLOAD_MAX_FILE_BYTES / (1024 * 1024)
+        ));
+    }
+    Ok(canonical)
+}
+
+pub fn validate_mcp_upload_remote_path(
+    path: &str,
+    access_mode: McpAccessMode,
+) -> Result<(), String> {
+    if access_mode == McpAccessMode::ReadOnly {
+        return Err(
+            "Rejected by FILEX MCP security policy: file upload is disabled in read-only mode."
+                .to_owned(),
+        );
+    }
+    let trimmed = path.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 4_096
+        || trimmed.contains('\0')
+        || trimmed.split('/').any(|component| component == "..")
+    {
+        return Err("Invalid remote upload path.".to_owned());
+    }
+    if access_mode == McpAccessMode::NonDestructive && references_sensitive_target(trimmed) {
+        return Err(
+            "Rejected by FILEX MCP security policy: sensitive remote paths cannot be written in non-destructive mode."
+                .to_owned(),
+        );
+    }
+    Ok(())
+}
+
 fn jsonrpc_ok(id: Value, result: Value) -> Value {
     json!({
         "jsonrpc": "2.0",
@@ -1080,7 +1359,10 @@ pub async fn regenerate_mcp_token(
     app: AppHandle,
     mcp: State<'_, McpDiagnosticsRuntime>,
 ) -> Result<OperationResult<McpServerStatus>, ()> {
-    Ok(OperationResult::success(mcp.regenerate_token(app).await))
+    match mcp.regenerate_token(app).await {
+        Ok(status) => Ok(OperationResult::success(status)),
+        Err(error) => Ok(OperationResult::failure(error)),
+    }
 }
 
 /// Runs FILEX in stdio MCP bridge mode (`filex --mcp`), forwarding JSON-RPC 2.0
@@ -1163,10 +1445,7 @@ fn candidate_discovery_dirs() -> Vec<PathBuf> {
 async fn run_mcp_stdio_bridge_async(args: &[String]) -> i32 {
     use std::io::{BufRead, Write};
 
-    let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()
-    {
+    let client = match reqwest::Client::builder().build() {
         Ok(c) => c,
         Err(_) => return 1,
     };
@@ -1217,8 +1496,20 @@ async fn run_mcp_stdio_bridge_async(args: &[String]) -> i32 {
             continue;
         };
 
+        let request_timeout = if method == "tools/call"
+            && parsed
+                .get("params")
+                .and_then(|params| params.get("name"))
+                .and_then(Value::as_str)
+                == Some("upload_remote_file")
+        {
+            Duration::from_secs(315)
+        } else {
+            Duration::from_secs(30)
+        };
         let response = client
             .post(&url)
+            .timeout(request_timeout)
             .bearer_auth(&token)
             .json(&parsed)
             .send()
@@ -1336,6 +1627,7 @@ mod tests {
                 .any(|item| item["name"] == "run_diagnostic_command")
         );
         assert!(!list.iter().any(|item| item["name"] == "run_command"));
+        assert!(!list.iter().any(|item| item["name"] == "upload_remote_file"));
     }
 
     #[test]
@@ -1348,13 +1640,23 @@ mod tests {
         )
         .expect("tools/list response");
         let list = tools["result"]["tools"].as_array().expect("tools array");
-        assert_eq!(list.len(), 9);
+        assert_eq!(list.len(), 10);
         let run_command = list
             .iter()
             .find(|item| item["name"] == "run_command")
             .expect("run_command tool present");
         assert!(
             run_command["description"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("NON-DESTRUCTIVE ACCESS")
+        );
+        let upload_tool = list
+            .iter()
+            .find(|item| item["name"] == "upload_remote_file")
+            .expect("upload_remote_file tool present");
+        assert!(
+            upload_tool["description"]
                 .as_str()
                 .unwrap_or_default()
                 .contains("NON-DESTRUCTIVE ACCESS")
@@ -1382,7 +1684,7 @@ mod tests {
     }
 
     #[test]
-    fn full_access_schema_adds_run_command() {
+    fn full_access_schema_adds_run_command_and_upload_remote_file() {
         let tools = handle_protocol_method(
             "tools/list",
             json!(3),
@@ -1391,8 +1693,180 @@ mod tests {
         )
         .expect("tools/list response");
         let list = tools["result"]["tools"].as_array().expect("tools array");
-        assert_eq!(list.len(), 9);
+        assert_eq!(list.len(), 10);
         assert!(list.iter().any(|item| item["name"] == "run_command"));
+        assert!(list.iter().any(|item| item["name"] == "upload_remote_file"));
+    }
+
+    #[test]
+    fn upload_validation_enforces_mode_traversal_and_sensitive_paths() {
+        assert!(validate_mcp_upload_local_path(r"D:\build\pc.zip").is_ok());
+        assert!(validate_mcp_upload_local_path("/tmp/release/pc.zip").is_ok());
+        assert!(validate_mcp_upload_local_path(r"C:\Users\dev\.ssh\id_ed25519").is_err());
+        assert!(validate_mcp_upload_local_path("/home/dev/.env").is_err());
+        assert!(validate_mcp_upload_local_path("   ").is_err());
+
+        assert!(validate_mcp_upload_remote_path("/tmp/pc.zip", McpAccessMode::ReadOnly).is_err());
+        assert!(
+            validate_mcp_upload_remote_path("/tmp/pc.zip", McpAccessMode::NonDestructive).is_ok()
+        );
+        assert!(
+            validate_mcp_upload_remote_path("/opt/deploy/", McpAccessMode::NonDestructive).is_ok()
+        );
+        assert!(
+            validate_mcp_upload_remote_path("/tmp/../etc/passwd", McpAccessMode::FullAccess)
+                .is_err()
+        );
+        assert!(
+            validate_mcp_upload_remote_path(
+                "/home/dev/.ssh/authorized_keys",
+                McpAccessMode::NonDestructive
+            )
+            .is_err()
+        );
+        assert!(
+            validate_mcp_upload_remote_path("/opt/app/pc.zip", McpAccessMode::FullAccess).is_ok()
+        );
+    }
+
+    struct FakeCredentialStore {
+        entries: Mutex<HashMap<String, String>>,
+        fail_with: Mutex<Option<CredentialError>>,
+    }
+
+    impl FakeCredentialStore {
+        fn new() -> Self {
+            Self {
+                entries: Mutex::new(HashMap::new()),
+                fail_with: Mutex::new(None),
+            }
+        }
+
+        fn set_failure(&self, error: Option<CredentialError>) {
+            *self.fail_with.lock().expect("lock fail_with") = error;
+        }
+
+        fn len(&self) -> usize {
+            self.entries.lock().expect("lock entries").len()
+        }
+    }
+
+    impl CredentialStore for FakeCredentialStore {
+        fn put(&self, kind: CredentialKind, secret: &str) -> Result<String, CredentialError> {
+            if let Some(error) = self.fail_with.lock().expect("lock fail_with").clone() {
+                return Err(error);
+            }
+            let prefix = match kind {
+                CredentialKind::Password => "password",
+                CredentialKind::PrivateKeyPassphrase => "key-passphrase",
+                CredentialKind::ProviderToken => "provider-token",
+                CredentialKind::ProxyPassword => "proxy-password",
+                CredentialKind::McpAuthToken => "mcp-auth-token",
+            };
+            let reference = format!("{prefix}:{}", uuid::Uuid::new_v4());
+            self.entries
+                .lock()
+                .expect("lock entries")
+                .insert(reference.clone(), secret.to_owned());
+            Ok(reference)
+        }
+
+        fn get(&self, reference: &str) -> Result<filex_credentials::SecretLease, CredentialError> {
+            if let Some(error) = self.fail_with.lock().expect("lock fail_with").clone() {
+                return Err(error);
+            }
+            self.entries
+                .lock()
+                .expect("lock entries")
+                .get(reference)
+                .cloned()
+                .map(filex_credentials::SecretLease::new)
+                .ok_or(CredentialError::NotFound)
+        }
+
+        fn delete(&self, reference: &str) -> Result<(), CredentialError> {
+            self.entries.lock().expect("lock entries").remove(reference);
+            Ok(())
+        }
+
+        fn status(&self) -> filex_contracts::CredentialStoreStatus {
+            filex_contracts::CredentialStoreStatus::Available
+        }
+    }
+
+    #[test]
+    fn mcp_token_persists_across_restarts_and_rotates_only_explicitly() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "filex-mcp-token-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&temp_dir).expect("create temp dir");
+        let db_path = temp_dir.join("filex.sqlite3");
+        let repo = Arc::new(SqliteProfileRepository::open(&db_path).expect("open sqlite"));
+        let creds = Arc::new(FakeCredentialStore::new());
+
+        let first_boot = McpTokenPersistence::new(repo.clone(), creds.clone());
+        let token1 = first_boot.load_or_create();
+        assert_eq!(token1.len(), 64);
+        assert_eq!(creds.len(), 1);
+
+        let stored_ref = repo
+            .read_app_setting(MCP_AUTH_TOKEN_REF_KEY)
+            .expect("read setting")
+            .expect("saved ref");
+        assert!(CredentialKind::McpAuthToken.matches_reference(&stored_ref));
+        assert!(!stored_ref.contains(&token1));
+
+        // Simulate app restart/upgrade: new persistence instance loads exact same token.
+        let second_boot = McpTokenPersistence::new(repo.clone(), creds.clone());
+        let token2 = second_boot.load_or_create();
+        assert_eq!(token2, token1);
+        assert_eq!(creds.len(), 1);
+
+        // Explicit rotation replaces token, deletes old credential, and persists across restart.
+        let rotated = second_boot.rotate().expect("explicit rotate");
+        assert_ne!(rotated, token1);
+        assert_eq!(creds.len(), 1);
+        let third_boot = McpTokenPersistence::new(repo.clone(), creds.clone());
+        assert_eq!(third_boot.load_or_create(), rotated);
+
+        // If credential store becomes locked while a persisted reference exists, rotation fails closed.
+        creds.set_failure(Some(CredentialError::Locked));
+        assert!(third_boot.rotate().is_err());
+
+        drop(third_boot);
+        drop(second_boot);
+        drop(first_boot);
+        drop(repo);
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn mcp_token_falls_back_gracefully_when_fresh_store_unavailable() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "filex-mcp-token-fallback-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&temp_dir).expect("create temp dir");
+        let db_path = temp_dir.join("filex.sqlite3");
+        let repo = Arc::new(SqliteProfileRepository::open(&db_path).expect("open sqlite"));
+        let creds = Arc::new(FakeCredentialStore::new());
+        creds.set_failure(Some(CredentialError::Unavailable));
+
+        let persistence = McpTokenPersistence::new(repo.clone(), creds.clone());
+        let token = persistence.load_or_create();
+        assert_eq!(token.len(), 64);
+        assert!(
+            repo.read_app_setting(MCP_AUTH_TOKEN_REF_KEY)
+                .expect("read setting")
+                .is_none()
+        );
+        let rotated = persistence.rotate().expect("ephemeral rotate allowed");
+        assert_ne!(rotated, token);
+
+        drop(persistence);
+        drop(repo);
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 
     #[test]

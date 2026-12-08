@@ -310,6 +310,26 @@ pub(crate) struct ExternalEditUpload {
     pub uploaded: bool,
 }
 
+pub struct McpUploadRequest<'a> {
+    pub session_id: &'a str,
+    pub local_path: &'a std::path::Path,
+    pub remote_path: &'a str,
+    pub overwrite: bool,
+    pub max_bytes: u64,
+    pub timeout: Duration,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpUploadResult {
+    pub session_id: String,
+    pub local_path: String,
+    pub remote_path: String,
+    pub bytes_uploaded: u64,
+    pub overwritten: bool,
+    pub duration_ms: u64,
+}
+
 #[derive(Clone)]
 struct RemoteTreeEntry {
     path: String,
@@ -2914,6 +2934,220 @@ impl SessionRuntime {
             })
         }
         .await;
+        let _ = sftp.close().await;
+        result
+    }
+
+    pub async fn upload_local_file_for_mcp<F>(
+        &self,
+        request: McpUploadRequest<'_>,
+        validate_resolved_remote: F,
+    ) -> Result<McpUploadResult, AppError>
+    where
+        F: Fn(&str) -> Result<(), String>,
+    {
+        let McpUploadRequest {
+            session_id,
+            local_path,
+            remote_path,
+            overwrite,
+            max_bytes,
+            timeout,
+        } = request;
+        let trimmed_remote = remote_path.trim();
+        if trimmed_remote.is_empty()
+            || trimmed_remote.len() > 4_096
+            || trimmed_remote.contains('\0')
+            || trimmed_remote.split('/').any(|component| component == "..")
+        {
+            return Err(invalid_remote_path_error());
+        }
+
+        let local_metadata = tokio::fs::metadata(local_path)
+            .await
+            .map_err(|_| transfer_io_error("LOCAL_FILE_NOT_FOUND", "errors.localFileReadFailed"))?;
+        if !local_metadata.is_file() {
+            return Err(transfer_io_error(
+                "LOCAL_FILE_NOT_REGULAR",
+                "errors.localFileReadFailed",
+            ));
+        }
+        if local_metadata.len() > max_bytes {
+            return Err(transfer_io_error(
+                "MCP_UPLOAD_TOO_LARGE",
+                "errors.sftpFailed",
+            ));
+        }
+
+        let local_file_name = local_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(ToOwned::to_owned);
+
+        let started_at = Instant::now();
+        let session = self.session_handle(session_id).await?;
+        let sftp = session
+            .open_sftp()
+            .await
+            .map_err(|error| ssh_error(&error))?;
+
+        let staging_cleanup = Mutex::new(None::<String>);
+        let upload_future = async {
+            let initial_meta = remote_transfer_metadata(&sftp, trimmed_remote).await?;
+            let target_path = if trimmed_remote == "."
+                || trimmed_remote.ends_with('/')
+                || initial_meta.as_ref().is_some_and(|meta| meta.is_dir())
+            {
+                let Some(file_name) = local_file_name.as_deref().filter(|name| {
+                    !name.is_empty()
+                        && !name.contains('/')
+                        && !name.contains('\\')
+                        && !name.contains('\0')
+                }) else {
+                    return Err(invalid_remote_path_error());
+                };
+                join_remote_path(trimmed_remote, file_name)
+            } else {
+                trimmed_remote.to_owned()
+            };
+
+            if target_path.len() > 4_096
+                || target_path.contains('\0')
+                || target_path.split('/').any(|component| component == "..")
+            {
+                return Err(invalid_remote_path_error());
+            }
+            if validate_resolved_remote(&target_path).is_err() {
+                return Err(transfer_io_error(
+                    "MCP_REMOTE_PATH_BLOCKED",
+                    "errors.sftpFailed",
+                ));
+            }
+
+            let existing_meta = if target_path == trimmed_remote {
+                initial_meta
+            } else {
+                remote_transfer_metadata(&sftp, &target_path).await?
+            };
+            if existing_meta.as_ref().is_some_and(|meta| meta.is_dir()) {
+                return Err(transfer_io_error(
+                    "SFTP_TARGET_IS_DIRECTORY",
+                    "errors.sftpFailed",
+                ));
+            }
+            if existing_meta.is_some() && !overwrite {
+                return Err(transfer_conflict_error());
+            }
+
+            let (parent, _) = split_remote_parent(&target_path)?;
+            let staging_path = join_remote_path(
+                parent,
+                &format!(".filex-mcp-upload-{}.part", uuid::Uuid::new_v4()),
+            );
+            if staging_path.len() > 4_096 {
+                return Err(directory_tree_limit_error());
+            }
+
+            let mut local = tokio::fs::File::open(local_path).await.map_err(|_| {
+                transfer_io_error("LOCAL_FILE_READ_FAILED", "errors.localFileReadFailed")
+            })?;
+            let mut remote = sftp
+                .open_with_flags(
+                    staging_path.clone(),
+                    OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE,
+                )
+                .await
+                .map_err(|_| transfer_io_error("SFTP_CREATE_FAILED", "errors.sftpFailed"))?;
+            if let Ok(mut guard) = staging_cleanup.lock() {
+                *guard = Some(staging_path.clone());
+            }
+
+            let mut buffer = vec![0_u8; 64 * 1024];
+            let mut total_written = 0_u64;
+            loop {
+                let read_bytes = match local.read(&mut buffer).await {
+                    Ok(0) => break,
+                    Ok(n) => n,
+                    Err(_) => {
+                        let _ = tokio::time::timeout(Duration::from_secs(2), remote.close()).await;
+                        return Err(transfer_io_error(
+                            "LOCAL_FILE_READ_FAILED",
+                            "errors.localFileReadFailed",
+                        ));
+                    }
+                };
+                total_written = total_written.saturating_add(read_bytes as u64);
+                if total_written > max_bytes {
+                    let _ = tokio::time::timeout(Duration::from_secs(2), remote.close()).await;
+                    return Err(transfer_io_error(
+                        "MCP_UPLOAD_TOO_LARGE",
+                        "errors.sftpFailed",
+                    ));
+                }
+                if remote.write_all(&buffer[..read_bytes]).await.is_err() {
+                    let _ = tokio::time::timeout(Duration::from_secs(2), remote.close()).await;
+                    return Err(transfer_io_error("SFTP_WRITE_FAILED", "errors.sftpFailed"));
+                }
+            }
+
+            remote
+                .shutdown()
+                .await
+                .map_err(|_| transfer_io_error("SFTP_FLUSH_FAILED", "errors.sftpFailed"))?;
+            remote
+                .close()
+                .await
+                .map_err(|_| transfer_io_error("SFTP_CLOSE_FAILED", "errors.sftpFailed"))?;
+
+            let staged_meta = remote_transfer_metadata(&sftp, &staging_path).await?;
+            if staged_meta.as_ref().and_then(|meta| meta.size) != Some(total_written) {
+                return Err(transfer_size_mismatch_error());
+            }
+
+            let now_meta = remote_transfer_metadata(&sftp, &target_path).await?;
+            if now_meta.as_ref().is_some_and(|meta| meta.is_dir()) {
+                return Err(transfer_io_error(
+                    "SFTP_TARGET_IS_DIRECTORY",
+                    "errors.sftpFailed",
+                ));
+            }
+            let overwritten = now_meta.is_some();
+            if overwritten && !overwrite {
+                return Err(transfer_conflict_error());
+            }
+
+            atomic_commit_remote_file(&sftp, &staging_path, &target_path, overwritten && overwrite)
+                .await?;
+            if let Ok(mut guard) = staging_cleanup.lock() {
+                *guard = None;
+            }
+
+            Ok(McpUploadResult {
+                session_id: session_id.to_owned(),
+                local_path: crate::normalize_local_display_path(local_path),
+                remote_path: target_path,
+                bytes_uploaded: total_written,
+                overwritten,
+                duration_ms: u64::try_from(started_at.elapsed().as_millis()).unwrap_or(u64::MAX),
+            })
+        };
+
+        let result = match tokio::time::timeout(timeout, upload_future).await {
+            Ok(outcome) => outcome,
+            Err(_) => Err(transfer_io_error("MCP_UPLOAD_TIMEOUT", "errors.sftpFailed")),
+        };
+
+        if result.is_err() {
+            let leftover = staging_cleanup
+                .lock()
+                .ok()
+                .and_then(|mut guard| guard.take());
+            if let Some(staging_path) = leftover {
+                let _ =
+                    tokio::time::timeout(Duration::from_secs(3), sftp.remove_file(staging_path))
+                        .await;
+            }
+        }
         let _ = sftp.close().await;
         result
     }

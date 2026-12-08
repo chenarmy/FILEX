@@ -13,6 +13,7 @@ pub enum CredentialKind {
     PrivateKeyPassphrase,
     ProviderToken,
     ProxyPassword,
+    McpAuthToken,
 }
 
 impl CredentialKind {
@@ -22,6 +23,7 @@ impl CredentialKind {
             Self::PrivateKeyPassphrase => "key-passphrase",
             Self::ProviderToken => "provider-token",
             Self::ProxyPassword => "proxy-password",
+            Self::McpAuthToken => "mcp-auth-token",
         }
     }
 
@@ -50,6 +52,10 @@ pub enum CredentialError {
 pub struct SecretLease(Zeroizing<String>);
 
 impl SecretLease {
+    pub fn new(secret: String) -> Self {
+        Self(Zeroizing::new(secret))
+    }
+
     pub fn expose(&self) -> &str {
         self.0.as_str()
     }
@@ -118,7 +124,7 @@ fn validate_reference(reference: &str) -> Result<(), CredentialError> {
     };
     if !matches!(
         kind,
-        "password" | "key-passphrase" | "provider-token" | "proxy-password"
+        "password" | "key-passphrase" | "provider-token" | "proxy-password" | "mcp-auth-token"
     ) || uuid::Uuid::parse_str(id).is_err()
     {
         return Err(CredentialError::InvalidReference);
@@ -158,6 +164,13 @@ mod tests {
     fn accepts_proxy_password_credential_reference() {
         let reference = format!("proxy-password:{}", uuid::Uuid::new_v4());
         assert!(CredentialKind::ProxyPassword.matches_reference(&reference));
+        assert_eq!(validate_reference(&reference), Ok(()));
+    }
+
+    #[test]
+    fn accepts_mcp_auth_token_credential_reference() {
+        let reference = format!("mcp-auth-token:{}", uuid::Uuid::new_v4());
+        assert!(CredentialKind::McpAuthToken.matches_reference(&reference));
         assert_eq!(validate_reference(&reference), Ok(()));
     }
 

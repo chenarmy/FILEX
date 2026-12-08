@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.1.34] - 2026-12-08
+
+### Added
+
+- **Persistent MCP Bearer Auth Token / MCP 访问令牌持久化（仅手动刷新才变更）** (`crates/filex-credentials`, `src-tauri/src/mcp_diagnostics.rs`, `src-tauri/src/lib.rs`, `docs/adr/ADR-0033-mcp-terminal-diagnostics.md`, `zh-CN.ts`, `en-US.ts`):
+  - Added `CredentialKind::McpAuthToken` (`mcp-auth-token:<uuid>`) and `McpTokenPersistence` so the high-entropy MCP Bearer token is lazily generated and persisted in the OS credential store (with only an opaque reference saved in SQLite `app_settings`, never in `SafeSettings` or logs).
+  - The token remains stable across app restarts, upgrades, port/mode changes, and MCP disable/re-enable cycles, rotating only when the user explicitly triggers **Rotate token** (`regenerate_mcp_token`), with fail-closed protection if an existing persisted reference cannot be updated.
+- **MCP SFTP File Upload Tool (`upload_remote_file`) / MCP SFTP 文件上传工具** (`src-tauri/src/session_runtime.rs`, `src-tauri/src/mcp_diagnostics.rs`, `docs/adr/ADR-0033-mcp-terminal-diagnostics.md`, `zh-CN.ts`, `en-US.ts`):
+  - Exposed `upload_remote_file` in `non_destructive` and `full_access` MCP access modes (omitted and rejected in `read_only`) to stream local regular files up to 256 MiB (300 s timeout, 315 s stdio bridge timeout) over SFTP using 64 KiB chunks and atomic staging + rename commit.
+  - Defaults to `overwrite: false`, supports both explicit remote file paths and existing remote directories, rejects path traversal (`..`) and sensitive local source paths in all modes, and rejects sensitive remote targets in `non_destructive` mode.
+
 ## [0.1.33] - 2026-12-08
 
 ### Added

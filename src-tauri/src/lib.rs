@@ -6560,7 +6560,11 @@ pub fn run() {
                 .unwrap_or_else(|_| filex_core::default_safe_settings());
             app.manage(settings_service);
             app.manage(TerminalOutputRing::default());
-            let mcp_runtime = McpDiagnosticsRuntime::new(data_directory.clone());
+            let mcp_runtime = McpDiagnosticsRuntime::new(
+                data_directory.clone(),
+                repository.clone(),
+                Arc::new(SystemCredentialStore),
+            );
             app.manage(mcp_runtime);
             if initial_settings.mcp_enabled {
                 let mcp_app = app.handle().clone();

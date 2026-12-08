@@ -1,5 +1,26 @@
 # FILEX verification evidence
 
+## 2026-12-08 — Persistent MCP Bearer token and bounded SFTP file upload tool (v0.1.34)
+
+- Scope: updated `docs/adr/ADR-0033-mcp-terminal-diagnostics.md` and `docs/ROADMAP.md` before implementation; added `CredentialKind::McpAuthToken` (`mcp-auth-token:<uuid>`) and `SecretLease::new` in `crates/filex-credentials/src/lib.rs` and implemented `McpTokenPersistence` in `src-tauri/src/mcp_diagnostics.rs` so the MCP Bearer token is lazily loaded/persisted in the OS credential store (with only an opaque reference in SQLite `app_settings`, never in `SafeSettings` or logs), stays stable across restarts, upgrades, port/mode changes, and MCP disable/re-enable cycles, and rotates only on explicit `regenerate_mcp_token` (failing closed if an existing persisted reference cannot be rotated); implemented `SessionRuntime::upload_local_file_for_mcp` (`src-tauri/src/session_runtime.rs`) and exposed `upload_remote_file` in `non_destructive` and `full_access` MCP modes (`src-tauri/src/mcp_diagnostics.rs`) with 256 MiB / 300 s bounds, 64 KiB streaming, atomic staging + rename commit, `overwrite: false` default, traversal/sensitive-path validation, and a 315 s per-request timeout in the `filex --mcp` stdio bridge; updated zh-CN / en-US Settings descriptions (`src/i18n/locales/zh-CN.ts`, `src/i18n/locales/en-US.ts`), `CHANGELOG.md`, synchronized workspace manifests and `Cargo.lock` to `0.1.34`, and built the local Windows NSIS installer.
+- Artifact: `D:\FILEX\target\release\bundle\nsis\FILEX_0.1.34_x64-setup.exe` (`19,609,424` bytes / `18.70 MiB`, SHA-256 `65A3D9CAC16E9EDDC3A855170B7AFB9A11E572D014500D38DAD4761177714905`, unsigned local NSIS build).
+- Scope limits preserved honestly: live SSH/SFTP file upload against an external SSH host and live external MCP client interoperability were not exercised in this pass; cross-platform signed installers and `latest.json` verification run inside `.github/workflows/release.yml` upon pushing tag `v0.1.34`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Version sync | `pnpm.cmd version:check` | Passed (`0.1.34`) |
+| Release notes | `node scripts/release-notes.mjs v0.1.34` | Passed |
+| Windows NSIS bundle | `pnpm.cmd tauri build --bundles nsis` | Passed (`FILEX_0.1.34_x64-setup.exe`, 18.70 MiB) |
+| TypeScript | `pnpm.cmd typecheck` | Passed (0 errors) |
+| ESLint | `pnpm.cmd lint` | Passed (0 warnings) |
+| Frontend unit tests | `pnpm.cmd test` | Passed, 43 files and 191 tests |
+| Production bundle | `pnpm.cmd build` | Passed |
+| Rust format | `cargo fmt --all -- --check` | Passed |
+| Rust locked check | `cargo check --workspace --locked` | Passed |
+| Rust workspace tests | `cargo test --workspace --locked` | Passed, 146 tests |
+| Rust Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | Passed (0 warnings) |
+| Diff hygiene | `git diff --check` | Passed |
+
 ## 2026-12-08 — Prompt-guarded periodic idle keepalive input and left-click selection copy (v0.1.33)
 
 - Scope: upgraded `SafeSettings.terminalAntiIdleSeconds` to default to `180` seconds (`60 / 120 / 180 / 300` seconds or `Off`) and send a safe empty Enter (`\r`) to reset remote GNU Bash `TMOUT` while preserving working directory and shell state without disconnecting; implemented three safety guards in `src-tauri/src/session_runtime.rs` (`TerminalPromptState` tracking split-chunk alternate-screen TUI escape sequences and clean shell prompt endings, plus `update_unsubmitted_input` tracking pending user input) wired via `observe_terminal_output` in `src-tauri/src/lib.rs`; added strict in-selection left-click copy (`isCellInsideSelection` and `isPointerClickWithinThreshold` in `src/domain/terminalInteractions.ts`, capture-phase `pointerdown` + `pointerup` in `src/components/terminal/TerminalPane.vue`) so clicking inside selected terminal text copies while clicking outside only clears selection; updated `CHANGELOG.md`, synchronized workspace manifests and `Cargo.lock` to `0.1.33`, and built the local Windows NSIS installer.
