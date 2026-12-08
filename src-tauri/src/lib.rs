@@ -3807,6 +3807,9 @@ fn spawn_terminal_output(app: tauri::AppHandle, session_id: String, mut output: 
             };
             let terminal_closed = payload.kind != "data";
             if let Some(data) = payload.data.as_deref() {
+                app.state::<SessionRuntime>()
+                    .observe_terminal_output(&session_id, data)
+                    .await;
                 app.state::<TerminalLogRuntime>()
                     .append(&app, &session_id, data);
                 app.state::<TerminalOutputRing>().append(&session_id, data);

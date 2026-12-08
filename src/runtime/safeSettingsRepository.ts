@@ -21,7 +21,7 @@ export const defaultSafeSettings: SafeSettings = {
   pasteProtection: true,
   connectionTimeoutSeconds: 15,
   keepaliveSeconds: 30,
-  terminalAntiIdleSeconds: 0,
+  terminalAntiIdleSeconds: 180,
   reconnectAttempts: 3,
   monitorIntervalSeconds: 30,
   reduceMotion: false,
@@ -105,7 +105,7 @@ export function normalizeSafeSettings(input: Partial<SafeSettings>): SafeSetting
     keepaliveSeconds: [0, 15, 30, 60].includes(input.keepaliveSeconds ?? -1)
       ? input.keepaliveSeconds!
       : defaultSafeSettings.keepaliveSeconds,
-    terminalAntiIdleSeconds: [0, 60, 180, 300].includes(input.terminalAntiIdleSeconds ?? -1)
+    terminalAntiIdleSeconds: [0, 60, 120, 180, 300].includes(input.terminalAntiIdleSeconds ?? -1)
       ? input.terminalAntiIdleSeconds!
       : defaultSafeSettings.terminalAntiIdleSeconds,
     reconnectAttempts: clampNumber(input.reconnectAttempts, 0, 10, defaultSafeSettings.reconnectAttempts),

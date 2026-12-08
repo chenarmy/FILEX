@@ -4,6 +4,8 @@ import {
   DEFAULT_TERMINAL_FONT_FAMILY,
   clampTerminalMenuPosition,
   classifyTerminalClipboardShortcut,
+  isCellInsideSelection,
+  isPointerClickWithinThreshold,
   registerAltTap,
   resolveTerminalFontFamily,
 } from '@/domain/terminalInteractions';
@@ -55,5 +57,33 @@ describe('terminal interactions', () => {
     expect(classifyTerminalClipboardShortcut({ ...base, ctrlKey: true, shiftKey: true, key: 'V' }, false)).toBe('paste');
     expect(classifyTerminalClipboardShortcut({ ...base, type: 'keyup', ctrlKey: true, key: 'c' }, true)).toBeNull();
     expect(classifyTerminalClipboardShortcut({ ...base, ctrlKey: true, altKey: true, key: 'c' }, true)).toBeNull();
+  });
+
+  it('matches clicks strictly inside single-line and multi-line terminal selections', () => {
+    const singleLine = { start: { x: 4, y: 12 }, end: { x: 10, y: 12 } };
+    expect(isCellInsideSelection({ col: 4, row: 12 }, singleLine, 80)).toBe(true);
+    expect(isCellInsideSelection({ col: 9, row: 12 }, singleLine, 80)).toBe(true);
+    expect(isCellInsideSelection({ col: 3, row: 12 }, singleLine, 80)).toBe(false);
+    expect(isCellInsideSelection({ col: 10, row: 12 }, singleLine, 80)).toBe(false);
+    expect(isCellInsideSelection({ col: 6, row: 11 }, singleLine, 80)).toBe(false);
+
+    const multiLine = { start: { x: 15, y: 2 }, end: { x: 6, y: 4 } };
+    expect(isCellInsideSelection({ col: 14, row: 2 }, multiLine, 80)).toBe(false);
+    expect(isCellInsideSelection({ col: 15, row: 2 }, multiLine, 80)).toBe(true);
+    expect(isCellInsideSelection({ col: 0, row: 3 }, multiLine, 80)).toBe(true);
+    expect(isCellInsideSelection({ col: 79, row: 3 }, multiLine, 80)).toBe(true);
+    expect(isCellInsideSelection({ col: 5, row: 4 }, multiLine, 80)).toBe(true);
+    expect(isCellInsideSelection({ col: 6, row: 4 }, multiLine, 80)).toBe(false);
+
+    const reversed = { start: { x: 10, y: 12 }, end: { x: 4, y: 12 } };
+    expect(isCellInsideSelection({ col: 6, row: 12 }, reversed, 80)).toBe(true);
+    expect(isCellInsideSelection({ col: 12, row: 12 }, reversed, 80)).toBe(false);
+    expect(isCellInsideSelection({ col: 4, row: 12 }, { start: { x: 4, y: 12 }, end: { x: 4, y: 12 } }, 80)).toBe(false);
+    expect(isCellInsideSelection({ col: 4, row: 12 }, null, 80)).toBe(false);
+  });
+
+  it('distinguishes left clicks from drags using the pointer threshold', () => {
+    expect(isPointerClickWithinThreshold({ clientX: 100, clientY: 100 }, { clientX: 103, clientY: 104 })).toBe(true);
+    expect(isPointerClickWithinThreshold({ clientX: 100, clientY: 100 }, { clientX: 106, clientY: 100 })).toBe(false);
   });
 });

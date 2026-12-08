@@ -155,6 +155,37 @@ export function clampTerminalMenuPosition(
 
 export type TerminalClipboardShortcut = 'copy' | 'copy_and_clear' | 'paste' | null;
 
+export interface TerminalSelectionRange {
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+}
+
+export const LEFT_CLICK_COPY_MAX_DRAG_PX = 5;
+
+export function isCellInsideSelection(
+  cell: { col: number; row: number },
+  selection: TerminalSelectionRange | null | undefined,
+  totalColumns: number,
+): boolean {
+  if (!selection || totalColumns <= 0) return false;
+  const forward = selection.start.y < selection.end.y
+    || (selection.start.y === selection.end.y && selection.start.x <= selection.end.x);
+  const start = forward ? selection.start : selection.end;
+  const end = forward ? selection.end : selection.start;
+  if (cell.row < start.y || cell.row > end.y) return false;
+  const firstColumn = cell.row === start.y ? start.x : 0;
+  const lastColumn = cell.row === end.y ? end.x : totalColumns;
+  return cell.col >= firstColumn && cell.col < lastColumn;
+}
+
+export function isPointerClickWithinThreshold(
+  down: { clientX: number; clientY: number },
+  up: { clientX: number; clientY: number },
+  maxDistancePx = LEFT_CLICK_COPY_MAX_DRAG_PX,
+): boolean {
+  return Math.hypot(up.clientX - down.clientX, up.clientY - down.clientY) <= maxDistancePx;
+}
+
 export function classifyTerminalClipboardShortcut(
   event: Pick<KeyboardEvent, 'type' | 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>,
   hasSelection: boolean,

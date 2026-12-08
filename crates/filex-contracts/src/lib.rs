@@ -140,7 +140,7 @@ pub struct SafeSettings {
     pub paste_protection: bool,
     pub connection_timeout_seconds: u16,
     pub keepalive_seconds: u16,
-    #[serde(default)]
+    #[serde(default = "default_terminal_anti_idle_seconds")]
     pub terminal_anti_idle_seconds: u16,
     pub reconnect_attempts: u8,
     #[serde(default = "default_monitor_interval_seconds")]
@@ -253,6 +253,10 @@ pub enum AssistantExecPolicy {
 
 fn default_monitor_interval_seconds() -> u16 {
     30
+}
+
+fn default_terminal_anti_idle_seconds() -> u16 {
+    180
 }
 
 fn default_host_panel_open() -> bool {

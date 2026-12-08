@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.1.33] - 2026-12-08
+
+### Added
+
+- **Prompt-Guarded Periodic Idle Keepalive Input / 终端定时输入保活（防远端 Bash TMOUT 登出）** (`crates/filex-contracts`, `crates/filex-core`, `src-tauri/src/session_runtime.rs`, `src-tauri/src/lib.rs`, `SettingsDialog.vue`, `safeSettingsRepository.ts`, `zh-CN.ts`, `en-US.ts`):
+  - Upgraded `terminalAntiIdleSeconds` to default to `180` seconds (`60 / 120 / 180 / 300` seconds or `Off`, taking effect immediately on connected SSH sessions) and send an empty Enter (`\r`) to reset GNU Bash `TMOUT` while preserving working directory, `su` context, and active shell state without disconnecting or reconnecting.
+  - Added three safety guards (`TerminalPromptState` + `update_unsubmitted_input`): skips idle input whenever there is unsubmitted user typing, whenever an alternate-screen TUI (`vim`, `top`, `htop`, `less`, `nano`) is active (including escape sequences split across packets), or whenever the current line is not a clean shell prompt (skipping running commands, password prompts, `[y/N]` confirmations, `--More--`, and continuation `>` prompts).
+- **Left-Click Copy Inside Terminal Selection / 终端选中文本区域左键点击复制** (`src/domain/terminalInteractions.ts`, `src/components/terminal/TerminalPane.vue`):
+  - Clicking the left mouse button strictly inside an existing terminal text selection (without dragging or holding modifier keys) copies the selected text to the clipboard; clicking outside the selection clears it without copying.
+
 ## [0.1.32] - 2026-12-07
 
 ### Fixed

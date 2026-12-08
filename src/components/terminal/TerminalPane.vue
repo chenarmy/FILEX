@@ -17,6 +17,8 @@ import { resolveTerminalPalette, resolveTerminalThemeAppearance } from '@/domain
 import {
   clampTerminalMenuPosition,
   classifyTerminalClipboardShortcut,
+  isCellInsideSelection,
+  isPointerClickWithinThreshold,
   resolveTerminalFontFamily,
 } from '@/domain/terminalInteractions';
 import { createTerminalCwdTracker } from '@/domain/terminalCwd';
@@ -412,6 +414,7 @@ function selectAllTerminal(): void {
 }
 
 function clearTerminalDisplay(): void {
+  pendingLeftClickCopy = null;
   terminal?.clear();
   terminal?.clearSelection();
   selectionAvailable.value = false;
@@ -457,16 +460,66 @@ function updateClickedCellFromEvent(event: MouseEvent | PointerEvent, showReticl
   }, 1600);
 }
 
+let pendingLeftClickCopy: {
+  text: string;
+  clientX: number;
+  clientY: number;
+} | null = null;
+
+function resolveBufferCellFromEvent(event: MouseEvent | PointerEvent): { col: number; row: number } | null {
+  const screen = terminalHost.value?.querySelector<HTMLElement>('.xterm-screen');
+  if (!terminal || !screen || columns.value <= 0 || rows.value <= 0) return null;
+  const screenRect = screen.getBoundingClientRect();
+  if (screenRect.width <= 0 || screenRect.height <= 0) return null;
+  const relX = event.clientX - screenRect.left;
+  const relY = event.clientY - screenRect.top;
+  if (relX < 0 || relY < 0 || relX >= screenRect.width || relY >= screenRect.height) return null;
+  const cellWidth = screenRect.width / columns.value;
+  const cellHeight = screenRect.height / rows.value;
+  const col = Math.max(0, Math.min(columns.value - 1, Math.floor(relX / cellWidth)));
+  const viewportRow = Math.max(0, Math.min(rows.value - 1, Math.floor(relY / cellHeight)));
+  return {
+    col,
+    row: terminal.buffer.active.viewportY + viewportRow,
+  };
+}
+
 function handleTerminalPointerDown(event: PointerEvent): void {
+  pendingLeftClickCopy = null;
   if (event.button !== 0) return;
+  if (
+    !contextMenu.value
+    && !event.shiftKey
+    && !event.ctrlKey
+    && !event.altKey
+    && !event.metaKey
+    && terminal?.hasSelection()
+  ) {
+    const selectedText = terminal.getSelection();
+    const cell = resolveBufferCellFromEvent(event);
+    if (selectedText && cell && isCellInsideSelection(cell, terminal.getSelectionPosition(), terminal.cols)) {
+      pendingLeftClickCopy = {
+        text: selectedText,
+        clientX: event.clientX,
+        clientY: event.clientY,
+      };
+    }
+  }
   reticleVisible.value = false;
   updateClickedCellFromEvent(event, false);
 }
 
 function handleTerminalPointerUp(event: PointerEvent): void {
   if (event.button !== 0) return;
+  const pending = pendingLeftClickCopy;
+  pendingLeftClickCopy = null;
+  const shouldCopyOnClear = pending !== null
+    && isPointerClickWithinThreshold(pending, event);
   window.setTimeout(() => {
     const hasSelection = Boolean(terminal?.hasSelection());
+    if (shouldCopyOnClear && !hasSelection && pending) {
+      void copyText(pending.text);
+    }
     updateClickedCellFromEvent(event, !hasSelection);
   }, 0);
 }
@@ -790,7 +843,7 @@ onMounted(async () => {
   pointerDownHandler = handleTerminalPointerDown;
   pointerUpHandler = handleTerminalPointerUp;
   contextMenuHandler = handleTerminalContextMenu;
-  terminal.element?.addEventListener('pointerdown', pointerDownHandler);
+  terminal.element?.addEventListener('pointerdown', pointerDownHandler, true);
   terminal.element?.addEventListener('pointerup', pointerUpHandler);
   terminal.element?.addEventListener('contextmenu', contextMenuHandler);
   document.addEventListener('pointerdown', handleDocumentPointerDown, true);
@@ -816,6 +869,7 @@ watch(
       resizeTimer = null;
     }
     lastResizeSignature = null;
+    pendingLeftClickCopy = null;
     closeContextMenu();
     replaySession();
     refitTerminalAfterLayout(true);
@@ -936,7 +990,7 @@ onBeforeUnmount(() => {
   resizeObserver?.disconnect();
   if (copyHandler) terminal?.element?.removeEventListener('copy', copyHandler, true);
   if (pasteHandler) terminal?.element?.removeEventListener('paste', pasteHandler, true);
-  if (pointerDownHandler) terminal?.element?.removeEventListener('pointerdown', pointerDownHandler);
+  if (pointerDownHandler) terminal?.element?.removeEventListener('pointerdown', pointerDownHandler, true);
   if (pointerUpHandler) terminal?.element?.removeEventListener('pointerup', pointerUpHandler);
   if (contextMenuHandler) terminal?.element?.removeEventListener('contextmenu', contextMenuHandler);
   document.removeEventListener('pointerdown', handleDocumentPointerDown, true);

@@ -5,7 +5,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, RwLock,
-        atomic::{AtomicU16, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -93,6 +93,8 @@ struct RuntimeConnection {
     terminal: Arc<AsyncMutex<TerminalInput>>,
     upstream_sessions: Vec<Arc<ConnectedSshSession>>,
     last_terminal_input_ms: Arc<AtomicU64>,
+    has_unsubmitted_input: Arc<AtomicBool>,
+    prompt_state: Arc<Mutex<TerminalPromptState>>,
     anti_idle_task: tokio::task::JoinHandle<()>,
 }
 
@@ -102,10 +104,147 @@ impl Drop for RuntimeConnection {
     }
 }
 
+const TERMINAL_PROMPT_TAIL_LIMIT: usize = 512;
+const TERMINAL_ESCAPE_OVERLAP_LIMIT: usize = 16;
+
+#[derive(Default)]
+struct TerminalPromptState {
+    tail: Vec<u8>,
+    escape_overlap: Vec<u8>,
+    in_alternate_screen: bool,
+}
+
+impl TerminalPromptState {
+    fn observe_output(&mut self, chunk: &[u8]) {
+        if chunk.is_empty() {
+            return;
+        }
+        let mut scan = Vec::with_capacity(self.escape_overlap.len() + chunk.len());
+        scan.extend_from_slice(&self.escape_overlap);
+        scan.extend_from_slice(chunk);
+        self.update_alternate_screen(&scan);
+        let overlap_start = scan.len().saturating_sub(TERMINAL_ESCAPE_OVERLAP_LIMIT);
+        self.escape_overlap.clear();
+        self.escape_overlap
+            .extend_from_slice(&scan[overlap_start..]);
+
+        if chunk.len() >= TERMINAL_PROMPT_TAIL_LIMIT {
+            self.tail.clear();
+            self.tail
+                .extend_from_slice(&chunk[chunk.len() - TERMINAL_PROMPT_TAIL_LIMIT..]);
+        } else {
+            let overflow =
+                (self.tail.len() + chunk.len()).saturating_sub(TERMINAL_PROMPT_TAIL_LIMIT);
+            if overflow > 0 {
+                self.tail.drain(..overflow);
+            }
+            self.tail.extend_from_slice(chunk);
+        }
+    }
+
+    fn update_alternate_screen(&mut self, bytes: &[u8]) {
+        const ENTER_SEQS: &[&[u8]] = &[b"\x1b[?1049h", b"\x1b[?1047h", b"\x1b[?47h"];
+        const LEAVE_SEQS: &[&[u8]] = &[b"\x1b[?1049l", b"\x1b[?1047l", b"\x1b[?47l"];
+        let mut index = 0;
+        while index < bytes.len() {
+            if bytes[index] == 0x1b {
+                let rest = &bytes[index..];
+                if let Some(seq) = ENTER_SEQS.iter().find(|seq| rest.starts_with(seq)) {
+                    self.in_alternate_screen = true;
+                    index += seq.len();
+                    continue;
+                }
+                if let Some(seq) = LEAVE_SEQS.iter().find(|seq| rest.starts_with(seq)) {
+                    self.in_alternate_screen = false;
+                    index += seq.len();
+                    continue;
+                }
+            }
+            index += 1;
+        }
+    }
+
+    fn is_at_shell_prompt(&self) -> bool {
+        if self.in_alternate_screen || self.tail.is_empty() {
+            return false;
+        }
+        let raw = String::from_utf8_lossy(&self.tail);
+        let stripped = strip_terminal_escape_sequences(&raw);
+        let after_newline = stripped.rsplit('\n').next().unwrap_or("");
+        let visible_line = after_newline.rsplit('\r').next().unwrap_or("");
+        let trimmed = visible_line.trim_end_matches([' ', '\t']);
+        if trimmed.chars().count() < 2 {
+            return false;
+        }
+        let lowered = trimmed.to_ascii_lowercase();
+        if lowered.contains("--more--")
+            || trimmed.ends_with(':')
+            || trimmed.ends_with('?')
+            || trimmed.ends_with(']')
+        {
+            return false;
+        }
+        trimmed.ends_with(['#', '$', '%', '❯', '➜', 'λ'])
+    }
+}
+
+fn strip_terminal_escape_sequences(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' {
+                            break;
+                        }
+                        if next == '\x1b' && matches!(chars.peek(), Some('\\')) {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    chars.next();
+                }
+                None => {}
+            }
+            continue;
+        }
+        if ch == '\r' || ch == '\n' || ch == '\t' || !ch.is_control() {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn update_unsubmitted_input(mut has_unsubmitted: bool, bytes: &[u8]) -> bool {
+    for &byte in bytes {
+        match byte {
+            b'\r' | b'\n' | 0x03 | 0x15 => has_unsubmitted = false,
+            0x00 => {}
+            _ => has_unsubmitted = true,
+        }
+    }
+    has_unsubmitted
+}
+
 fn spawn_terminal_anti_idle_task(
     session: Arc<ConnectedSshSession>,
     terminal: Arc<AsyncMutex<TerminalInput>>,
     last_terminal_input_ms: Arc<AtomicU64>,
+    has_unsubmitted_input: Arc<AtomicBool>,
+    prompt_state: Arc<Mutex<TerminalPromptState>>,
     anti_idle_seconds: Arc<AtomicU16>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
@@ -126,11 +265,29 @@ fn spawn_terminal_anti_idle_task(
             if now_ms.saturating_sub(last_ms) < u64::from(interval_secs) * 1_000 {
                 continue;
             }
+            if has_unsubmitted_input.load(Ordering::Relaxed) {
+                continue;
+            }
+            let at_prompt = prompt_state
+                .lock()
+                .ok()
+                .is_some_and(|state| state.is_at_shell_prompt());
+            if !at_prompt {
+                continue;
+            }
             let Ok(guard) = tokio::time::timeout(Duration::from_secs(2), terminal.lock()).await
             else {
                 continue;
             };
-            if guard.write(vec![0u8]).await.is_err() {
+            if has_unsubmitted_input.load(Ordering::Relaxed)
+                || !prompt_state
+                    .lock()
+                    .ok()
+                    .is_some_and(|state| state.is_at_shell_prompt())
+            {
+                continue;
+            }
+            if guard.write(vec![b'\r']).await.is_err() {
                 break;
             }
             last_terminal_input_ms.store(
@@ -532,7 +689,7 @@ impl Default for SessionRuntime {
     fn default() -> Self {
         Self {
             engine: RwLock::new(RusshEngine::default()),
-            terminal_anti_idle_seconds: Arc::new(AtomicU16::new(0)),
+            terminal_anti_idle_seconds: Arc::new(AtomicU16::new(180)),
             machines: Mutex::new(HashMap::new()),
             presented_keys: Mutex::new(HashMap::new()),
             probed_handles: AsyncMutex::new(HashMap::new()),
@@ -658,10 +815,14 @@ impl SessionRuntime {
         let terminal = Arc::new(AsyncMutex::new(terminal));
         let last_terminal_input_ms =
             Arc::new(AtomicU64::new(crate::elevated_access::current_epoch_ms()));
+        let has_unsubmitted_input = Arc::new(AtomicBool::new(false));
+        let prompt_state = Arc::new(Mutex::new(TerminalPromptState::default()));
         let anti_idle_task = spawn_terminal_anti_idle_task(
             session.clone(),
             terminal.clone(),
             last_terminal_input_ms.clone(),
+            has_unsubmitted_input.clone(),
+            prompt_state.clone(),
             self.terminal_anti_idle_seconds.clone(),
         );
         RuntimeConnection {
@@ -669,7 +830,23 @@ impl SessionRuntime {
             terminal,
             upstream_sessions,
             last_terminal_input_ms,
+            has_unsubmitted_input,
+            prompt_state,
             anti_idle_task,
+        }
+    }
+
+    pub async fn observe_terminal_output(&self, session_id: &str, chunk: &[u8]) {
+        let prompt_state = {
+            let connections = self.connections.lock().await;
+            connections
+                .get(session_id)
+                .map(|connection| connection.prompt_state.clone())
+        };
+        if let Some(prompt_state) = prompt_state
+            && let Ok(mut state) = prompt_state.lock()
+        {
+            state.observe_output(chunk);
         }
     }
 
@@ -2189,7 +2366,7 @@ impl SessionRuntime {
         encoding_label: &str,
     ) -> Result<(), AppError> {
         let data = crate::text_encoding::encode_terminal_bytes(&data, encoding_label)?;
-        let (terminal, last_input_ms) = {
+        let (terminal, last_input_ms, has_unsubmitted_input) = {
             let connections = self.connections.lock().await;
             connections
                 .get(session_id)
@@ -2197,15 +2374,19 @@ impl SessionRuntime {
                     (
                         connection.terminal.clone(),
                         connection.last_terminal_input_ms.clone(),
+                        connection.has_unsubmitted_input.clone(),
                     )
                 })
                 .ok_or_else(session_not_found_error)?
         };
+        let next_unsubmitted =
+            update_unsubmitted_input(has_unsubmitted_input.load(Ordering::Relaxed), &data);
         let terminal = terminal.lock().await;
         terminal
             .write(data)
             .await
             .map_err(|error| ssh_error(&error))?;
+        has_unsubmitted_input.store(next_unsubmitted, Ordering::Relaxed);
         last_input_ms.store(
             crate::elevated_access::current_epoch_ms(),
             Ordering::Relaxed,
@@ -11216,5 +11397,51 @@ mod tests {
             super::parse_http_connect_target("CONNECT example.com:0 HTTP/1.1\r\n\r\n"),
             Err(("400 Bad Request", "TUNNEL_TARGET_INVALID"))
         );
+    }
+
+    #[test]
+    fn terminal_prompt_state_guards_periodic_idle_input_safely() {
+        let mut state = super::TerminalPromptState::default();
+        assert!(!state.is_at_shell_prompt());
+
+        // Standard Bash prompt with OSC title and ANSI colors
+        state.observe_output(b"\x1b]0;root@app:~\x07\x1b[32m[root@app ~]#\x1b[0m ");
+        assert!(state.is_at_shell_prompt());
+
+        // Running a foreground command leaves no prompt on the current line
+        state.observe_output(b"sleep 600\r\n");
+        assert!(!state.is_at_shell_prompt());
+
+        // Password prompt or confirmation must never trigger idle Enter
+        state.observe_output(b"[sudo] password for ops: ");
+        assert!(!state.is_at_shell_prompt());
+        state.observe_output(b"\r\nProceed? [y/N] ");
+        assert!(!state.is_at_shell_prompt());
+        state.observe_output(b"\r\n--More--");
+        assert!(!state.is_at_shell_prompt());
+        state.observe_output(b"\r\n> ");
+        assert!(!state.is_at_shell_prompt());
+
+        // Entering alternate screen (vim/top/less), even split across chunks, blocks idle input
+        state.observe_output(b"\r\n[root@app ~]# ");
+        assert!(state.is_at_shell_prompt());
+        state.observe_output(b"\x1b[?10");
+        state.observe_output(b"49h[root@app ~]# ");
+        assert!(!state.is_at_shell_prompt());
+
+        // Leaving alternate screen and returning to prompt re-enables idle keepalive
+        state.observe_output(b"\x1b[?1049l\r\n[cudp@app /opt]$ ");
+        assert!(state.is_at_shell_prompt());
+    }
+
+    #[test]
+    fn tracks_unsubmitted_terminal_input_across_control_keys() {
+        assert!(!super::update_unsubmitted_input(false, b"\r"));
+        assert!(super::update_unsubmitted_input(false, b"rm -rf /tmp/foo"));
+        assert!(!super::update_unsubmitted_input(true, b"\r"));
+        assert!(!super::update_unsubmitted_input(true, b"\x03"));
+        assert!(!super::update_unsubmitted_input(true, b"\x15"));
+        assert!(super::update_unsubmitted_input(false, b"ls\rpartial"));
+        assert!(!super::update_unsubmitted_input(false, b"ls\r"));
     }
 }
