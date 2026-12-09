@@ -1132,7 +1132,7 @@ defineExpose({ focusInspector });
       </button>
     </div>
 
-    <section v-if="settings.value.inspectorTab === 'files'" class="inspector-content">
+    <section v-if="settings.value.inspectorTab === 'files'" class="inspector-content inspector-files-content">
       <div class="inspector-toolbar">
         <strong>{{ t('inspector.browserPath') }}</strong>
         <span>

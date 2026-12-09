@@ -13,6 +13,14 @@ if (stored) {
     if (typeof settings.uiFontSize === 'number' && Number.isFinite(settings.uiFontSize)) {
       document.documentElement.style.fontSize = `${Math.min(20, Math.max(11, settings.uiFontSize))}px`;
     }
+    if (typeof settings.uiFontFamily === 'string' && settings.uiFontFamily.trim()) {
+      const uiFont = settings.uiFontFamily.trim();
+      document.documentElement.style.setProperty('--font-ui', uiFont);
+      document.documentElement.style.fontFamily = uiFont;
+    }
+    if (typeof settings.terminalFontFamily === 'string' && settings.terminalFontFamily.trim()) {
+      document.documentElement.style.setProperty('--terminal-font-family', settings.terminalFontFamily.trim());
+    }
   } catch {
     localStorage.removeItem(storageKey);
   }

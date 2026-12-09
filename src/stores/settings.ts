@@ -17,6 +17,8 @@ export const useSettingsStore = defineStore('settings', () => {
     root.classList.remove('light', 'dark');
     if (value.theme !== 'system') root.classList.add(value.theme);
     root.style.fontSize = `${value.uiFontSize}px`;
+    root.style.setProperty('--font-ui', value.uiFontFamily);
+    root.style.setProperty('--terminal-font-family', value.terminalFontFamily);
     root.style.fontFamily = value.uiFontFamily;
     root.dataset.reduceMotion = String(value.reduceMotion);
     root.style.setProperty('--connections-pane-width', `${value.connectionsPaneWidth}px`);

@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.1.36] - 2026-12-09
+
+### Added
+
+- **Multi-Select UI & Terminal Font Stack Pickers with Bundled HarmonyOS Sans SC Fallback / 界面与终端多选字体栈选择器（默认内置华为鸿蒙中文回退）** (`FontStackSelect.vue`, `fontOptions.ts`, `SettingsDialog.vue`, `crates/filex-core/src/lib.rs`, `src/bootstrap.ts`, `src/stores/settings.ts`, `src/runtime/safeSettingsRepository.ts`, `src/domain/terminalInteractions.ts`, `src/styles/theme.css`, `en-US.ts`, `zh-CN.ts`, `tests/fontOptions.test.ts`):
+  - Added priority-ordered multi-select font pickers for both UI and terminal fonts in Settings with live CJK/Latin preview, up/down priority reordering, bundled `HarmonyOS Sans SC` badge, and expanded font-stack length limit (`320` chars).
+  - Included bundled `HarmonyOS Sans SC` as the default CJK fallback in `DEFAULT_TERMINAL_FONT_FAMILY` (with automatic migration from legacy stacks), placed `HarmonyOS Sans SC` first in `--font-ui`, and synchronized `--font-ui` / `--terminal-font-family` during bootstrap and runtime.
+
+### Fixed
+
+- **Terminal Toolbar Layout Button Background & Hover States / 终端工具栏按钮默认底色与悬停状态修复** (`src/components/terminal/TerminalWorkspace.vue`):
+  - Aligned `.terminal-layout-button` (split vertical/horizontal, terminal log toggle, command bar toggle) with `.icon-button` by adding `background: transparent`, `padding: 0`, `27px × 27px` sizing, `var(--radius)` corners, press scale feedback, and active-hover primary tint so default and hover backgrounds are no longer inverted by native button styling.
+- **UI Occlusion, Modal Containment & Toolbar Wrapping / 界面遮挡、弹窗裁剪与工具栏换行修复** (`src/styles/hig-theme.css`, `src/styles/workbench.css`, `src/components/inspector/InspectorPane.vue`, `src/components/terminal/TerminalWorkspace.vue`, `e2e/ui-occlusion.spec.ts`):
+  - Removed `backdrop-filter` from structural pane containers so CSS containing blocks no longer trap nested `position: fixed` dialogs and context menus inside pane bounds.
+  - Fixed toolbar wrapping and overflow clipping across the Inspector file pane, file browser headers, context menus, Settings project links, and session tab bar, verified by an automated Playwright geometric/hit-test occlusion audit (`e2e/ui-occlusion.spec.ts`).
+
 ## [0.1.35] - 2026-12-09
 
 ### Changed

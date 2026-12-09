@@ -13,12 +13,15 @@
   background-image: var(--hig-ambient-mesh);
 }
 
+/* Note: Avoid backdrop-filter on structural pane containers (context-bar,
+   connections-pane, host-panel, inspector-pane, assistant-panel, task-drawer)
+   because CSS backdrop-filter creates a containing block that traps nested
+   position:fixed dialogs and context menus inside the pane bounds. */
+
 .context-bar {
   gap: 10px;
   padding-inline: 12px 10px;
   background: var(--hig-toolbar-bg);
-  backdrop-filter: blur(26px) saturate(180%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
   border-bottom: 1px solid var(--hig-hairline);
   box-shadow: var(--hig-specular-subtle);
 }
@@ -160,6 +163,8 @@
   height: 26px;
   padding-inline: 9px;
   font-size: 0.8214rem;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .toolbar-button.active {
@@ -241,12 +246,10 @@
   height: 2px;
 }
 
-/* --- 4. Left Sidebar (macOS Translucent Source List) ---------------------- */
+/* --- 4. Left Sidebar (macOS Tinted Source List) --------------------------- */
 
 .connections-pane {
   background: var(--hig-sidebar-bg);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
   border-inline-end: 0;
 }
 
@@ -264,15 +267,15 @@
   padding-inline: 8px;
 }
 
-/* Transform 4-tab bar into Apple Segmented Control (same DOM & grid) */
+/* Transform 4-tab bar into Apple Segmented Control (exact fit inside 38px row) */
 .nav-mode {
-  margin: 6px 8px 4px;
+  align-self: center;
+  margin: 0 8px;
   padding: 2px;
   gap: 2px;
   border-radius: var(--radius);
   background: var(--hig-segmented-bg);
   border: 1px solid var(--hig-hairline);
-  border-bottom: 1px solid var(--hig-hairline);
 }
 
 .nav-mode button {
@@ -373,9 +376,14 @@
   min-height: 34px;
   padding-block: 3px;
   padding-inline: 8px;
-  gap: 8px;
+  gap: 6px;
   background: var(--hig-toolbar-bg);
   border-bottom: 1px solid var(--hig-hairline);
+}
+
+.session-tabs-bar .toolbar-button {
+  padding-inline: 7px;
+  gap: 4px;
 }
 
 .security-summary {
@@ -502,12 +510,23 @@
 }
 
 .file-browser-panel-header {
-  height: 36px;
+  flex: 0 0 auto;
+  height: auto;
   min-height: 36px;
-  padding: 0 10px;
-  gap: 8px;
+  padding: 4px 10px;
+  gap: 4px 6px;
+  flex-wrap: wrap;
+  overflow: visible;
   background: var(--hig-toolbar-bg);
   border-bottom: 1px solid var(--hig-hairline);
+}
+
+.file-browser-panel.dock-right .file-browser-panel-header {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 36px;
+  padding: 5px 8px;
+  gap: 4px 6px;
 }
 
 .file-browser-subtabs {
@@ -635,14 +654,16 @@
 .inspector-pane,
 .assistant-panel {
   background: var(--hig-sidebar-bg);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
   border-color: var(--hig-hairline);
 }
 
-.inspector-tabs,
-.task-tabs {
-  margin: 6px 8px;
+.inspector-pane {
+  grid-template-rows: 40px minmax(0, 1fr);
+}
+
+.inspector-tabs {
+  align-self: center;
+  margin: 0 8px;
   padding: 2px;
   gap: 2px;
   border-radius: var(--radius);
@@ -650,8 +671,7 @@
   border: 1px solid var(--hig-hairline);
 }
 
-.inspector-tabs button,
-.task-tabs button {
+.inspector-tabs button {
   height: 24px;
   border-radius: calc(var(--radius) - 2px);
   font-size: 0.75rem;
@@ -711,16 +731,38 @@
 /* --- 9. Task Drawer & Global 24px Status Bar ------------------------------ */
 
 .task-drawer {
-  background: var(--hig-glass-bg);
-  backdrop-filter: blur(26px) saturate(180%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  grid-template-rows: 40px minmax(0, 1fr);
+  background: hsl(var(--popover));
   border-top: 1px solid var(--hig-hairline);
   box-shadow: var(--shadow-popover);
 }
 
 .task-header {
+  align-items: center;
+  min-height: 40px;
+  padding-inline: 10px 8px;
   border-bottom: 1px solid var(--hig-hairline);
-  background: transparent;
+  background: var(--hig-toolbar-bg);
+}
+
+.task-tabs {
+  align-self: center;
+  align-items: center;
+  margin: 0;
+  padding: 2px;
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: var(--radius);
+  background: var(--hig-segmented-bg);
+  border: 1px solid var(--hig-hairline);
+}
+
+.task-tabs button {
+  height: 24px;
+  line-height: 1;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.75rem;
 }
 
 .status-bar {
@@ -874,7 +916,9 @@
 /* macOS Translucent Context Menus */
 .file-context-menu,
 .file-context-submenu {
-  padding: 5px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 4px;
   border: 1px solid var(--hig-hairline-strong);
   border-radius: var(--radius-popover);
   background: var(--hig-menu-bg);
@@ -885,8 +929,8 @@
 
 .file-context-menu > button,
 .file-context-submenu > button {
-  min-height: 26px;
-  padding: 3px 9px;
+  min-height: 24px;
+  padding: 2px 9px;
   border-radius: var(--radius-control);
   font-size: 0.8214rem;
 }

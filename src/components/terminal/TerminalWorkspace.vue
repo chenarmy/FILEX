@@ -593,20 +593,25 @@ defineExpose({ focusActiveTerminal, openSearch, selectRelativeSession, startNewS
   gap: 3px;
   padding-inline: 6px;
   overflow-x: auto;
+  overflow-y: hidden;
   background: transparent;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.terminal-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .terminal-tab {
   position: relative;
   display: flex;
   flex: 0 1 auto;
-  min-width: 88px;
+  min-width: 72px;
   max-width: 196px;
   height: 27px;
   align-items: center;
   gap: 6px;
-  padding-inline: 10px 24px;
+  padding-inline: 9px 22px;
   color: hsl(var(--text-secondary));
   font-size: 0.7857rem;
   border: 1px solid transparent;
@@ -626,7 +631,7 @@ defineExpose({ focusActiveTerminal, openSearch, selectRelativeSession, startNewS
   position: relative;
   display: flex;
   flex: 0 1 auto;
-  min-width: 88px;
+  min-width: 72px;
   max-width: 196px;
   align-items: center;
 }
@@ -706,17 +711,29 @@ defineExpose({ focusActiveTerminal, openSearch, selectRelativeSession, startNewS
 
 .terminal-layout-button {
   display: inline-flex;
-  flex: 0 0 26px;
-  width: 26px;
-  height: 26px;
+  flex: 0 0 27px;
+  width: 27px;
+  height: 27px;
+  padding: 0;
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius);
+  background: transparent;
   color: hsl(var(--text-secondary));
   transition:
     color var(--duration-micro) var(--ease-apple),
-    background var(--duration-micro) var(--ease-apple);
+    background-color var(--duration-micro) var(--ease-apple),
+    transform var(--duration-micro) var(--ease-apple);
+}
+
+.terminal-layout-button:hover:not(:disabled) {
+  color: hsl(var(--foreground));
+  background: var(--hig-hover-fill);
+}
+
+.terminal-layout-button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .terminal-layout-button.active {
@@ -724,9 +741,9 @@ defineExpose({ focusActiveTerminal, openSearch, selectRelativeSession, startNewS
   background: hsl(var(--primary) / 0.14);
 }
 
-.terminal-layout-button:hover:not(:disabled) {
-  color: hsl(var(--foreground));
-  background: var(--hig-hover-fill);
+.terminal-layout-button.active:hover:not(:disabled) {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.2);
 }
 
 .terminal-layout-button:disabled {

@@ -1,7 +1,7 @@
 import type { SafeSettings } from '@/types/contracts';
 import { normalizeTextEncoding } from '@/domain/encodings';
 import { normalizeTerminalTheme } from '@/domain/terminalThemes';
-import { DEFAULT_TERMINAL_FONT_FAMILY, LEGACY_TERMINAL_FONT_FAMILY } from '@/domain/terminalInteractions';
+import { DEFAULT_TERMINAL_FONT_FAMILY, LEGACY_TERMINAL_FONT_FAMILIES } from '@/domain/terminalInteractions';
 import { DEFAULT_KEYBOARD_SHORTCUTS, normalizeKeyboardShortcuts } from '@/utils/keyboardShortcuts';
 
 const storageKey = 'filex.safe-settings.v1';
@@ -85,11 +85,11 @@ export function normalizeSafeSettings(input: Partial<SafeSettings>): SafeSetting
   return {
     theme: themes.includes(input.theme as typeof themes[number]) ? input.theme as SafeSettings['theme'] : 'system',
     locale: locales.includes(input.locale as typeof locales[number]) ? input.locale as SafeSettings['locale'] : 'zh-CN',
-    uiFontFamily: normalizeFontFamily(input.uiFontFamily, legacyUiFontFamily, defaultSafeSettings.uiFontFamily),
+    uiFontFamily: normalizeFontFamily(input.uiFontFamily, [legacyUiFontFamily], defaultSafeSettings.uiFontFamily),
     uiFontSize: clampNumber(input.uiFontSize, 11, 20, defaultSafeSettings.uiFontSize),
     terminalFontFamily: normalizeFontFamily(
       input.terminalFontFamily,
-      LEGACY_TERMINAL_FONT_FAMILY,
+      LEGACY_TERMINAL_FONT_FAMILIES,
       defaultSafeSettings.terminalFontFamily,
     ),
     terminalFontSize: clampNumber(input.terminalFontSize, 11, 24, defaultSafeSettings.terminalFontSize),
@@ -167,13 +167,13 @@ function normalizeAccessTier(
 
 function normalizeFontFamily(
   value: string | undefined,
-  legacy: string,
+  legacyValues: readonly string[],
   fallback: string,
 ): string {
   if (typeof value !== 'string') return fallback;
   const trimmed = value.trim();
-  if (!trimmed || trimmed === legacy) return fallback;
-  return trimmed.slice(0, 160);
+  if (!trimmed || legacyValues.includes(trimmed)) return fallback;
+  return trimmed.slice(0, 320);
 }
 
 function clampNumber(value: number | undefined, min: number, max: number, fallback: number): number {

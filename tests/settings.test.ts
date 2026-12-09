@@ -30,6 +30,7 @@ describe('safe settings repository', () => {
     expect(defaultSafeSettings.uiFontSize).toBe(14);
     expect(defaultSafeSettings.uiFontFamily).toBe(defaultUiFontFamily);
     expect(defaultSafeSettings.uiFontFamily).toContain('HarmonyOS Sans SC');
+    expect(defaultSafeSettings.terminalFontFamily).toContain('HarmonyOS Sans SC');
     expect(defaultSafeSettings.assistantPaneWidth).toBe(360);
     expect(defaultSafeSettings.taskDrawerWidth).toBe(720);
     expect(defaultSafeSettings.taskDrawerHeight).toBe(260);
@@ -49,6 +50,11 @@ describe('safe settings repository', () => {
       terminalFontFamily: 'JetBrains Mono, Consolas, monospace',
     }));
     expect(readSafeSettings().uiFontFamily).toBe('Example Sans, sans-serif');
+    expect(readSafeSettings().terminalFontFamily).toBe(defaultSafeSettings.terminalFontFamily);
+
+    localStorage.setItem('filex.safe-settings.v1', JSON.stringify({
+      terminalFontFamily: "'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace",
+    }));
     expect(readSafeSettings().terminalFontFamily).toBe(defaultSafeSettings.terminalFontFamily);
   });
 

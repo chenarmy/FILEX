@@ -2440,7 +2440,7 @@
   padding: 14px 16px;
   color: hsl(220 18% 82%);
   background: hsl(var(--terminal-bg));
-  font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  font-family: var(--terminal-font-family, var(--font-mono));
   font-size: 0.9167rem;
   line-height: 1.65;
   outline: 0;
@@ -2554,13 +2554,49 @@
   overflow: auto;
 }
 
+.inspector-files-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.inspector-files-content > .file-browser {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
 .inspector-toolbar {
+  flex-wrap: wrap;
   justify-content: space-between;
-  height: 32px;
-  padding-inline: 10px 6px;
+  gap: 4px 6px;
+  min-height: 32px;
+  height: auto;
+  flex-shrink: 0;
+  padding: 4px 6px 4px 10px;
   background: hsl(var(--surface-inset));
   border-bottom: 1px solid hsl(var(--border-subtle));
   font-size: 0.7857rem;
+}
+
+.inspector-toolbar > strong {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: hsl(var(--foreground));
+}
+
+.inspector-toolbar > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  min-width: 0;
+}
+
+.inspector-toolbar .icon-button {
+  width: 23px;
+  height: 23px;
 }
 
 .path-breadcrumb {
@@ -2624,6 +2660,7 @@
 
 .file-browser-pane-heading > strong {
   flex: 0 0 auto;
+  white-space: nowrap;
   color: hsl(var(--foreground));
   font-size: 0.7143rem;
   font-weight: 600;
@@ -4848,7 +4885,8 @@
   justify-self: end;
 }
 
-.mcp-access-row {
+.mcp-access-row,
+.setting-row-stacked {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 9px;
@@ -8404,9 +8442,10 @@ body.is-resizing-columns * {
 /* --- project repository links in settings --------------------------------- */
 
 .project-links-row {
-  align-items: flex-start;
-  flex-direction: column;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   gap: 10px;
+  padding-block: 10px;
 }
 
 .project-links-list {
@@ -8417,10 +8456,10 @@ body.is-resizing-columns * {
 
 .project-link-item {
   display: grid;
-  grid-template-columns: 124px minmax(0, 1fr) 26px;
+  grid-template-columns: minmax(136px, auto) minmax(0, 1fr) 28px;
   align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
+  gap: 10px;
+  padding: 6px 8px;
   background: hsl(var(--surface-inset));
   border: 1px solid hsl(var(--border-subtle));
   border-radius: var(--radius-control);
@@ -8429,17 +8468,22 @@ body.is-resizing-columns * {
 .project-link-open {
   justify-content: flex-start;
   gap: 6px;
-  height: 26px;
-  padding-inline: 8px;
-  font-size: 0.75rem;
+  min-height: 28px;
+  height: auto;
+  padding: 4px 10px;
+  font-size: 0.7857rem;
+  line-height: 1.35;
+  white-space: nowrap;
 }
 
 .project-link-url {
-  overflow: hidden;
+  min-width: 0;
   color: hsl(var(--muted-foreground));
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 0.7857rem;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* --- assistant diagnose execution cards ----------------------------------- */

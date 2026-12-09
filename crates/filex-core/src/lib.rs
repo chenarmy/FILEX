@@ -138,9 +138,12 @@ pub struct SettingsService {
 
 const LEGACY_UI_FONT_FAMILY: &str = "Inter, system-ui, sans-serif";
 pub const DEFAULT_UI_FONT_FAMILY: &str = "\"HarmonyOS Sans SC\", \"HarmonyOS Sans\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Noto Sans CJK SC\", sans-serif";
-const LEGACY_TERMINAL_FONT_FAMILY: &str = "JetBrains Mono, Consolas, monospace";
+const LEGACY_TERMINAL_FONT_FAMILIES: &[&str] = &[
+    "JetBrains Mono, Consolas, monospace",
+    "'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace",
+];
 pub const DEFAULT_TERMINAL_FONT_FAMILY: &str =
-    "'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace";
+    "'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', 'HarmonyOS Sans SC', monospace";
 
 impl SettingsService {
     pub fn new(repository: Arc<dyn SettingsRepository>) -> Self {
@@ -156,7 +159,7 @@ impl SettingsService {
             settings.ui_font_family = DEFAULT_UI_FONT_FAMILY.to_owned();
             migrated = true;
         }
-        if settings.terminal_font_family == LEGACY_TERMINAL_FONT_FAMILY {
+        if LEGACY_TERMINAL_FONT_FAMILIES.contains(&settings.terminal_font_family.as_str()) {
             settings.terminal_font_family = DEFAULT_TERMINAL_FONT_FAMILY.to_owned();
             migrated = true;
         }
@@ -305,9 +308,9 @@ fn validate_safe_settings(settings: &SafeSettings) -> Result<(), AppError> {
         && ["off", "daily", "weekly"].contains(&settings.backup_schedule.as_str())
         && ["stable", "beta"].contains(&settings.update_channel.as_str())
         && !settings.ui_font_family.trim().is_empty()
-        && settings.ui_font_family.chars().count() <= 160
+        && settings.ui_font_family.chars().count() <= 320
         && !settings.terminal_font_family.trim().is_empty()
-        && settings.terminal_font_family.chars().count() <= 160
+        && settings.terminal_font_family.chars().count() <= 320
         && valid_keyboard_shortcuts(&settings.shortcuts);
     if valid {
         Ok(())
@@ -2248,6 +2251,7 @@ mod tests {
         let settings = default_safe_settings();
         assert_eq!(settings.ui_font_family, DEFAULT_UI_FONT_FAMILY);
         assert!(settings.ui_font_family.contains("HarmonyOS Sans SC"));
+        assert!(settings.terminal_font_family.contains("HarmonyOS Sans SC"));
         assert_eq!(settings.ui_font_size, 14);
         assert_eq!(settings.assistant_pane_width, 360);
         assert!(settings.follow_terminal_cwd);
@@ -2367,12 +2371,18 @@ mod tests {
         let repository = Arc::new(TestSettingsRepository::default());
         let mut legacy = default_safe_settings();
         legacy.ui_font_family = "Inter, system-ui, sans-serif".to_owned();
+        legacy.terminal_font_family =
+            "'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace".to_owned();
         legacy.terminal_theme = "dark".to_owned();
         repository.save(&legacy).expect("legacy settings save");
 
         let service = SettingsService::new(repository.clone());
         let migrated = service.load().expect("settings load");
         assert_eq!(migrated.ui_font_family, DEFAULT_UI_FONT_FAMILY);
+        assert_eq!(
+            migrated.terminal_font_family,
+            super::DEFAULT_TERMINAL_FONT_FAMILY
+        );
         assert_eq!(migrated.terminal_theme, "filex-dark");
         assert_eq!(
             repository

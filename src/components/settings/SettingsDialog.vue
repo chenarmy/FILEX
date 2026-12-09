@@ -42,6 +42,7 @@ import {
 import { SUPPORTED_TEXT_ENCODINGS } from '@/domain/encodings';
 import TerminalThemePicker from '@/components/settings/TerminalThemePicker.vue';
 import AssistantSettingsPanel from '@/components/settings/AssistantSettingsPanel.vue';
+import FontStackSelect from '@/components/settings/FontStackSelect.vue';
 import { t } from '@/i18n';
 import { useSettingsStore } from '@/stores/settings';
 import { useTerminalLogsStore } from '@/stores/terminalLogs';
@@ -711,6 +712,14 @@ onMounted(async () => {
               <div><strong>{{ t('settings.language') }}</strong></div>
               <select v-model="draft.locale"><option value="zh-CN">简体中文</option><option value="en-US">English</option></select>
             </div>
+            <div class="setting-row setting-row-stacked">
+              <div><strong>{{ t('settings.uiFont') }}</strong><small>{{ t('settings.uiFontHelp') }}</small></div>
+              <FontStackSelect
+                v-model="draft.uiFontFamily"
+                mode="ui"
+                :label="t('settings.uiFont')"
+              />
+            </div>
             <div class="setting-row">
               <div><strong>{{ t('settings.uiSize') }}</strong><small>11–20 px</small></div>
               <label class="range-control"><input v-model.number="draft.uiFontSize" type="range" min="11" max="20"><span>{{ draft.uiFontSize }} px</span></label>
@@ -732,8 +741,19 @@ onMounted(async () => {
           <section v-else-if="activeSection === 'terminal'">
             <h2>{{ t('settings.terminal') }}</h2>
             <p>{{ t('settings.terminalThemeHelp') }}</p>
-            <TerminalThemePicker v-model="draft.terminalTheme" :app-theme="draft.theme" />
-            <div class="setting-row"><div><strong>{{ t('settings.terminalFont') }}</strong></div><input v-model="draft.terminalFontFamily"></div>
+            <TerminalThemePicker
+              v-model="draft.terminalTheme"
+              :app-theme="draft.theme"
+              :style="{ '--terminal-font-family': draft.terminalFontFamily }"
+            />
+            <div class="setting-row setting-row-stacked">
+              <div><strong>{{ t('settings.terminalFont') }}</strong><small>{{ t('settings.terminalFontHelp') }}</small></div>
+              <FontStackSelect
+                v-model="draft.terminalFontFamily"
+                mode="terminal"
+                :label="t('settings.terminalFont')"
+              />
+            </div>
             <div class="setting-row"><div><strong>{{ t('settings.terminalSize') }}</strong></div><label class="range-control"><input v-model.number="draft.terminalFontSize" type="range" min="11" max="24"><span>{{ draft.terminalFontSize }} px</span></label></div>
             <div class="setting-row"><div><strong>{{ t('settings.terminalEncoding') }}</strong><small>{{ t('settings.terminalEncodingHelp') }}</small></div><select v-model="draft.terminalEncoding"><option v-for="item in SUPPORTED_TEXT_ENCODINGS" :key="item.value" :value="item.value">{{ item.label }}</option></select></div>
             <div class="setting-row"><div><strong>{{ t('settings.scrollback') }}</strong><small>{{ t('settings.scrollbackHelp') }}</small></div><select v-model.number="draft.terminalScrollback"><option :value="5000">{{ t('settings.scrollbackLines', { count: '5,000' }) }}</option><option :value="10000">{{ t('settings.scrollbackLines', { count: '10,000' }) }}</option><option :value="25000">{{ t('settings.scrollbackLines', { count: '25,000' }) }}</option></select></div>

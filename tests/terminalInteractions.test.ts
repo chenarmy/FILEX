@@ -34,6 +34,13 @@ describe('terminal interactions', () => {
       fontFamily: DEFAULT_TERMINAL_FONT_FAMILY,
       fellBack: false,
     });
+    expect(
+      resolveTerminalFontFamily("'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace", 13, monospace),
+    ).toEqual({
+      fontFamily: DEFAULT_TERMINAL_FONT_FAMILY,
+      fellBack: false,
+    });
+    expect(DEFAULT_TERMINAL_FONT_FAMILY).toContain('HarmonyOS Sans SC');
     expect(resolveTerminalFontFamily('Example Mono', 13, monospace)).toEqual({
       fontFamily: 'Example Mono',
       fellBack: false,

@@ -1,5 +1,9 @@
-export const DEFAULT_TERMINAL_FONT_FAMILY = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace";
+export const DEFAULT_TERMINAL_FONT_FAMILY = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', 'HarmonyOS Sans SC', monospace";
 export const LEGACY_TERMINAL_FONT_FAMILY = 'JetBrains Mono, Consolas, monospace';
+export const LEGACY_TERMINAL_FONT_FAMILIES = [
+  LEGACY_TERMINAL_FONT_FAMILY,
+  "'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace",
+] as const;
 export const ALT_DOUBLE_TAP_WINDOW_MS = 420;
 export const ALT_LONG_PRESS_MS = 450;
 
@@ -132,7 +136,7 @@ export function resolveTerminalFontFamily(
   measureText?: TextWidthMeasure,
 ): { fontFamily: string; fellBack: boolean } {
   const trimmed = requested.trim();
-  const normalized = !trimmed || trimmed === LEGACY_TERMINAL_FONT_FAMILY
+  const normalized = !trimmed || (LEGACY_TERMINAL_FONT_FAMILIES as readonly string[]).includes(trimmed)
     ? DEFAULT_TERMINAL_FONT_FAMILY
     : trimmed;
   if (isEffectiveMonospaceFont(normalized, fontSize, measureText)) {
