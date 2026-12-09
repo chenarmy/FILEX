@@ -2976,6 +2976,7 @@
   gap: 7px;
   min-height: 30px;
   padding-inline: 10px;
+  border: 0;
   border-bottom: 1px solid hsl(var(--border-subtle) / 0.7);
   font-size: 0.7857rem;
   width: 100%;
@@ -4872,12 +4873,23 @@
 .setting-row > div:first-child {
   display: grid;
   gap: 3px;
+  min-width: 0;
 }
 
 .setting-row small {
   color: hsl(var(--muted-foreground));
   font-size: 0.7857rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.setting-row:has(> .setting-control-group) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.setting-row > .setting-control-group {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .setting-row > span,
@@ -7246,6 +7258,7 @@ body.is-resizing-columns * {
   min-height: 26px;
   height: 26px;
   padding-inline: 10px;
+  border: 0;
   border-bottom: 1px solid hsl(var(--border-subtle) / 0.5);
   font-size: 0.7857rem;
   text-align: start;
