@@ -1381,6 +1381,22 @@ pub fn run_mcp_stdio_bridge(args: &[String]) -> i32 {
     runtime.block_on(run_mcp_stdio_bridge_async(args))
 }
 
+const MCP_APP_DATA_IDENTIFIERS: &[&str] = &["dev.filex.workbench", "com.filex.desktop", "FILEX"];
+
+fn read_discovery_from_dirs(dirs: &[PathBuf]) -> Option<(String, String)> {
+    for candidate_dir in dirs {
+        let path = discovery_file_path(candidate_dir);
+        if let Ok(bytes) = std::fs::read(&path)
+            && let Ok(discovery) = serde_json::from_slice::<McpRuntimeDiscovery>(&bytes)
+            && !discovery.endpoint_url.trim().is_empty()
+            && !discovery.auth_token.trim().is_empty()
+        {
+            return Some((discovery.endpoint_url, discovery.auth_token));
+        }
+    }
+    None
+}
+
 fn resolve_bridge_target(args: &[String]) -> Option<(String, String)> {
     let mut cli_url = None;
     let mut cli_token = None;
@@ -1404,48 +1420,55 @@ fn resolve_bridge_target(args: &[String]) -> Option<(String, String)> {
         return Some((url, token));
     }
 
-    for candidate_dir in candidate_discovery_dirs() {
-        let path = discovery_file_path(&candidate_dir);
-        if let Ok(bytes) = std::fs::read(&path)
-            && let Ok(discovery) = serde_json::from_slice::<McpRuntimeDiscovery>(&bytes)
-        {
-            return Some((discovery.endpoint_url, discovery.auth_token));
-        }
-    }
-    None
+    read_discovery_from_dirs(&candidate_discovery_dirs())
+}
+
+fn discovery_dirs_under(base: &Path) -> Vec<PathBuf> {
+    MCP_APP_DATA_IDENTIFIERS
+        .iter()
+        .map(|identifier| base.join(identifier))
+        .collect()
 }
 
 fn candidate_discovery_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     #[cfg(target_os = "windows")]
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        dirs.push(PathBuf::from(&appdata).join("com.filex.desktop"));
-        dirs.push(PathBuf::from(&appdata).join("FILEX"));
+    if let Ok(appdata) = std::env::var("APPDATA")
+        && !appdata.trim().is_empty()
+    {
+        dirs.extend(discovery_dirs_under(&PathBuf::from(appdata)));
     }
     #[cfg(target_os = "macos")]
-    if let Ok(home) = std::env::var("HOME") {
+    if let Ok(home) = std::env::var("HOME")
+        && !home.trim().is_empty()
+    {
         let support = PathBuf::from(home)
             .join("Library")
             .join("Application Support");
-        dirs.push(support.join("com.filex.desktop"));
-        dirs.push(support.join("FILEX"));
+        dirs.extend(discovery_dirs_under(&support));
     }
     #[cfg(all(unix, not(target_os = "macos")))]
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-        dirs.push(PathBuf::from(&xdg).join("com.filex.desktop"));
-        dirs.push(PathBuf::from(&xdg).join("FILEX"));
-    } else if let Ok(home) = std::env::var("HOME") {
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+        && !xdg.trim().is_empty()
+    {
+        dirs.extend(discovery_dirs_under(&PathBuf::from(xdg)));
+    } else if let Ok(home) = std::env::var("HOME")
+        && !home.trim().is_empty()
+    {
         let share = PathBuf::from(home).join(".local").join("share");
-        dirs.push(share.join("com.filex.desktop"));
-        dirs.push(share.join("FILEX"));
+        dirs.extend(discovery_dirs_under(&share));
     }
     dirs
+}
+
+fn build_bridge_http_client() -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder().no_proxy().build()
 }
 
 async fn run_mcp_stdio_bridge_async(args: &[String]) -> i32 {
     use std::io::{BufRead, Write};
 
-    let client = match reqwest::Client::builder().build() {
+    let client = match build_bridge_http_client() {
         Ok(c) => c,
         Err(_) => return 1,
     };
@@ -1888,5 +1911,91 @@ mod tests {
         assert!(constant_time_eq("abc123", "abc123"));
         assert!(!constant_time_eq("abc123", "abc124"));
         assert!(!constant_time_eq("abc123", "abc12"));
+    }
+
+    #[test]
+    fn mcp_discovery_dirs_prioritize_tauri_bundle_identifier() {
+        let tauri_conf: Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("parse tauri.conf");
+        let identifier = tauri_conf["identifier"]
+            .as_str()
+            .expect("tauri identifier string");
+        let base = PathBuf::from("sample-data-root");
+        let dirs = discovery_dirs_under(&base);
+        assert_eq!(dirs.first(), Some(&base.join(identifier)));
+        assert!(dirs.contains(&base.join("com.filex.desktop")));
+        assert!(dirs.contains(&base.join("FILEX")));
+
+        let os_dirs = candidate_discovery_dirs();
+        if let Some(first) = os_dirs.first() {
+            assert_eq!(
+                first.file_name().and_then(|name| name.to_str()),
+                Some(identifier)
+            );
+        }
+    }
+
+    #[test]
+    fn mcp_discovery_reads_active_identifier_before_legacy_and_skips_blank_entries() {
+        let temp_root = std::env::temp_dir().join(format!(
+            "filex-mcp-discovery-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let dirs = discovery_dirs_under(&temp_root);
+        let active_dir = &dirs[0];
+        let legacy_dir = &dirs[1];
+
+        write_discovery_file(
+            legacy_dir,
+            &McpRuntimeDiscovery {
+                endpoint_url: "http://127.0.0.1:19376/mcp".to_owned(),
+                auth_token: "legacy-token".to_owned(),
+                pid: 100,
+            },
+        )
+        .expect("write legacy discovery");
+
+        // Blank active entry should be ignored so fallback still works.
+        write_discovery_file(
+            active_dir,
+            &McpRuntimeDiscovery {
+                endpoint_url: "http://127.0.0.1:19375/mcp".to_owned(),
+                auth_token: "   ".to_owned(),
+                pid: 101,
+            },
+        )
+        .expect("write blank active discovery");
+        assert_eq!(
+            read_discovery_from_dirs(&dirs),
+            Some((
+                "http://127.0.0.1:19376/mcp".to_owned(),
+                "legacy-token".to_owned()
+            ))
+        );
+
+        // Valid active entry takes precedence over legacy discovery files.
+        write_discovery_file(
+            active_dir,
+            &McpRuntimeDiscovery {
+                endpoint_url: "http://127.0.0.1:19375/mcp".to_owned(),
+                auth_token: "active-token".to_owned(),
+                pid: 102,
+            },
+        )
+        .expect("write valid active discovery");
+        assert_eq!(
+            read_discovery_from_dirs(&dirs),
+            Some((
+                "http://127.0.0.1:19375/mcp".to_owned(),
+                "active-token".to_owned()
+            ))
+        );
+
+        let _ = std::fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn mcp_bridge_http_client_builds_without_proxy() {
+        assert!(build_bridge_http_client().is_ok());
     }
 }

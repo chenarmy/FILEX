@@ -4,7 +4,7 @@ Status: accepted
 
 Date: 2026-11-24
 
-Amended: 2026-12-08
+Amended: 2026-12-09
 
 ## Context
 
@@ -12,7 +12,7 @@ Operators frequently use external AI coding assistants and diagnostic tools (suc
 
 ## Decision
 
-- Expose an opt-in, loopback-only (`127.0.0.1:<port>`, default `19375`, disabled by default) JSON-RPC 2.0 MCP server inside `src-tauri/src/mcp_diagnostics.rs`, plus a stdio bridge mode (`filex --mcp`) so both Streamable HTTP and stdio MCP clients can connect.
+- Expose an opt-in, loopback-only (`127.0.0.1:<port>`, default `19375`, disabled by default) JSON-RPC 2.0 MCP server inside `src-tauri/src/mcp_diagnostics.rs`, plus a stdio bridge mode (`filex --mcp`) so both Streamable HTTP and stdio MCP clients can connect. The stdio bridge prioritizes the active Tauri app-data identifier (`dev.filex.workbench`, with legacy `com.filex.desktop` and `FILEX` fallbacks) when reading `mcp-runtime.json` and bypasses system/environment HTTP proxies (`no_proxy`) for loopback forwarding.
 - Require constant-time Bearer token authentication on `/mcp` with an automatically generated high-entropy token persisted in the OS credential store (`CredentialKind::McpAuthToken`, with only an opaque `mcp-auth-token:<uuid>` reference stored in SQLite `app_settings` and never in `SafeSettings` or logs). The token stays stable across app restarts, upgrades, port/mode changes, and MCP disable/re-enable cycles, rotating only when the user explicitly triggers Rotate token (`regenerate_mcp_token`). If the credential store is unavailable/unsupported on a fresh install with no existing reference, fall back to an in-memory ephemeral token; if an existing persisted reference cannot be rotated in the credential store, fail closed with a structured error so a revoked token can never resurrect on restart. Write the runtime discovery file (`mcp-runtime.json`) with owner-only permissions on Unix and remove it on stop/shutdown.
 - Maintain a bounded per-session `TerminalOutputRing` (256 KiB per session, max 64 sessions) fed by SSH and local PTY output streams, stripped of ANSI escape sequences on request and redacted before returning.
 - Expose strictly read-only diagnostic tools:

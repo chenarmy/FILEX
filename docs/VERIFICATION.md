@@ -1,5 +1,17 @@
 # FILEX verification evidence
 
+## 2026-12-09 — Fix MCP stdio bridge discovery path and loopback proxy bypass
+
+- Scope: updated `docs/adr/ADR-0033-mcp-terminal-diagnostics.md` and `docs/ROADMAP.md`; updated `src-tauri/src/mcp_diagnostics.rs` so `filex --mcp` prioritizes the active Tauri bundle identifier (`dev.filex.workbench`, with legacy `com.filex.desktop` and `FILEX` fallbacks) when locating `mcp-runtime.json`, ignores blank discovery entries, and builds its loopback HTTP forwarding client with `.no_proxy()`; added 3 Rust unit tests covering `tauri.conf.json` identifier parity, discovery precedence/blank-entry skipping, and proxy-disabled client construction.
+- Scope limits preserved honestly: no release build, version bump, or tag was produced per request; live stdio bridge invocation against a newly built binary and cross-platform macOS/Linux discovery paths were not exercised in this pass.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Rust format | `cargo fmt --all -- --check` | Passed |
+| Rust workspace tests | `cargo test --workspace --locked` | Passed, 149 tests (including 3 new MCP bridge tests) |
+| Rust Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | Passed (0 warnings) |
+| Diff hygiene | `git diff --check` | Passed |
+
 ## 2026-12-08 — Persistent MCP Bearer token and bounded SFTP file upload tool (v0.1.34)
 
 - Scope: updated `docs/adr/ADR-0033-mcp-terminal-diagnostics.md` and `docs/ROADMAP.md` before implementation; added `CredentialKind::McpAuthToken` (`mcp-auth-token:<uuid>`) and `SecretLease::new` in `crates/filex-credentials/src/lib.rs` and implemented `McpTokenPersistence` in `src-tauri/src/mcp_diagnostics.rs` so the MCP Bearer token is lazily loaded/persisted in the OS credential store (with only an opaque reference in SQLite `app_settings`, never in `SafeSettings` or logs), stays stable across restarts, upgrades, port/mode changes, and MCP disable/re-enable cycles, and rotates only on explicit `regenerate_mcp_token` (failing closed if an existing persisted reference cannot be rotated); implemented `SessionRuntime::upload_local_file_for_mcp` (`src-tauri/src/session_runtime.rs`) and exposed `upload_remote_file` in `non_destructive` and `full_access` MCP modes (`src-tauri/src/mcp_diagnostics.rs`) with 256 MiB / 300 s bounds, 64 KiB streaming, atomic staging + rename commit, `overwrite: false` default, traversal/sensitive-path validation, and a 315 s per-request timeout in the `filex --mcp` stdio bridge; updated zh-CN / en-US Settings descriptions (`src/i18n/locales/zh-CN.ts`, `src/i18n/locales/en-US.ts`), `CHANGELOG.md`, synchronized workspace manifests and `Cargo.lock` to `0.1.34`, and built the local Windows NSIS installer.
