@@ -41,13 +41,13 @@ Focus mode collapses navigation, host panel, file browser and the details/assist
 
 | Region | Default | Clamp/behavior |
 | --- | ---: | --- |
-| Top bar | 40 px | Fixed; brand, global search, global actions, window controls |
-| Navigation | 240 px | 180 px to 40% window width; collapsible |
+| Top bar | 44 px | Fixed; Apple HIG translucent unified chrome: brand, global search, global actions, window controls |
+| Navigation | 240 px | 180 px to 40% window width; collapsible; translucent sidebar material |
 | Host panel | 260 px | 200 px to 420 px; collapsible; appears with a connected session |
-| Session tab bar | 32 px | Fixed; scoped above center terminal workspace; tabs + pane actions |
-| Command input bar | 32 px | Fixed; hidden without a connected session; compact 12px mono |
-| File browser | 240 px | 160 px to 65% window height; collapsible; single-row grouped header |
-| File table row | 26 px | Dense virtualized file rows with aligned mono metadata |
+| Session tab bar | 34 px | Fixed; scoped above center terminal workspace; floating rounded active tabs + pane actions |
+| Command input bar | 36 px | Fixed; hidden without a connected session; rounded mono input well |
+| File browser | 240 px | 160 px to 65% window height; collapsible; single-row grouped header (36 px) |
+| File table row | 27 px | Dense virtualized file rows with aligned mono metadata |
 | Details/assistant | 360 px | 280 px to 50% window width; collapsible; assistant replaces details when open |
 | Task drawer | 180 px | 96 px to 55% window height; collapsible; closed by default until tasks exist |
 | Status bar | 24 px | Fixed |
@@ -57,8 +57,9 @@ Separators render as 1 px but expose a 7 px hit target. Hover and drag use the p
 
 ### Spacing and density system
 
-- **Rhythm scale:** 2 px, 4 px, 6 px, 8 px, 12 px, 16 px. Workspace panes use 0 px external margins and 1 px borders.
-- **Corner radii:** Standard 3 px for buttons, inputs, segmented controls and tabs; 4 px for floating menus and popovers; 6 px for modal dialogs. Pill (999 px) and card (10 px) radii are excluded from workspace surfaces.
+- **Rhythm scale:** 2 px, 4 px, 6 px, 8 px, 10 px, 12 px, 16 px. Workspace panes use 0 px external margins, translucent sidebar/toolbar materiality, and 1 px hairline dividers (`rgba` low-contrast hairlines with a 5 px resizer hit target).
+- **Corner radii (Apple HIG concentric optical scale):** 4 px micro (`--radius-xs`), 6 px compact controls (`--radius-control`), 7 px buttons/inputs/segmented tracks/tabs (`--radius`), 10 px grouped inspector/settings cards and floating menus (`--radius-card` / `--radius-popover`), 14 px frosted modal sheets and Spotlight command palette (`--radius-dialog`).
+- **Palette & materiality (Apple HIG Obsidian Dark & Sequoia Light):** Semantic HSL tokens paired with translucent vibrancy layers (`--hig-sidebar-bg`, `--hig-toolbar-bg`, `--hig-glass-bg`, `--hig-menu-bg`), subtle top specular highlights, segmented floating thumbs, and borderless hover-illuminated quick-ops toolbar chips while preserving all existing layouts and capabilities.
 - **Typography hierarchy:** 10 px for micro status/badges, 11 px for dense table headers/pane subtitles, 12 px for default UI and monospace code/paths, 13 px for pane headers and bold titles.
 - **Session tab bar alignment:** Session tabs sit directly above the terminal workspace within the center column, maintaining visual continuity with the active remote host instead of spanning across navigation sidebars.
 - **File context menu:** 200 px width, 26 px row height, 12 px typography, grouped action segments separated by 1 px dividers, active radio indicators, and restrained destructive highlights.

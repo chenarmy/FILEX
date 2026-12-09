@@ -16,179 +16,243 @@
 
 :root {
   color-scheme: dark;
-  --font-ui: "HarmonyOS Sans SC", "HarmonyOS Sans", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "HarmonyOS Sans SC", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
 
-  /* Arco Design Dark Palette */
-  --background: 240 6% 10%;
-  --foreground: 240 8% 93%;
-  --text-secondary: 218 11% 81%;
-  --card: 240 2% 14%;
-  --card-foreground: 240 8% 93%;
-  --popover: 240 3% 17%;
-  --popover-foreground: 240 8% 93%;
-  --surface-inset: 240 5% 12%;
-  --fill-subtle: 240 4% 15%;
-  --primary: 220 100% 62%;
-  --primary-hover: 220 100% 67%;
-  --primary-active: 221 100% 58%;
+  /* Apple HIG Obsidian Dark Palette (HSL triplets preserve hsl(var(--...)) compatibility) */
+  --background: 228 14% 8%;
+  --foreground: 220 20% 94%;
+  --text-secondary: 220 12% 72%;
+  --card: 227 14% 11.5%;
+  --card-foreground: 220 20% 94%;
+  --popover: 227 15% 15%;
+  --popover-foreground: 220 20% 94%;
+  --surface-inset: 228 14% 9.5%;
+  --fill-subtle: 227 13% 14.5%;
+  --primary: 210 100% 52%;
+  --primary-hover: 210 100% 59%;
+  --primary-active: 211 100% 47%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 240 2% 18%;
-  --secondary-foreground: 240 8% 93%;
-  --muted: 240 3% 17%;
-  --muted-foreground: 213 10% 57%;
-  --accent: 240 3% 22%;
-  --accent-foreground: 220 23% 98%;
-  --destructive: 2 90% 67%;
-  --destructive-hover: 2 92% 72%;
+  --secondary: 227 12% 16.5%;
+  --secondary-hover: 227 12% 20%;
+  --secondary-foreground: 220 20% 94%;
+  --muted: 227 12% 15.5%;
+  --muted-foreground: 220 10% 56%;
+  --accent: 227 13% 20%;
+  --accent-foreground: 220 24% 98%;
+  --destructive: 3 100% 61%;
+  --destructive-hover: 3 100% 67%;
   --destructive-foreground: 0 0% 100%;
   --danger: var(--destructive);
-  --warning: 31 100% 59%;
-  --success: 132 67% 46%;
-  --border: 240 3% 22%;
-  --border-subtle: 240 4% 18%;
-  --input: 240 3% 26%;
-  --input-hover: 240 3% 34%;
-  --ring: 220 100% 62%;
+  --warning: 36 100% 52%;
+  --success: 135 64% 50%;
+  --border: 227 12% 20%;
+  --border-subtle: 227 12% 16%;
+  --input: 227 12% 24%;
+  --input-hover: 227 12% 33%;
+  --ring: 210 100% 52%;
 
-  /* File entry semantic icon tokens (Dark) */
-  --file-folder: 42 93% 61%;
-  --file-symlink: 187 78% 55%;
-  --file-code: 199 89% 62%;
-  --file-data: 50 94% 60%;
-  --file-config: 258 86% 72%;
-  --file-archive: 28 92% 62%;
-  --file-image: 346 82% 67%;
-  --file-audio: 323 80% 67%;
-  --file-video: 275 80% 70%;
-  --file-document: 217 91% 68%;
-  --file-spreadsheet: 151 62% 53%;
-  --file-database: 187 78% 53%;
-  --file-key: 38 92% 60%;
-  --file-executable: 173 75% 48%;
+  /* Apple HIG Materiality, Vibrancy & Specular Tokens (Dark) */
+  --hig-sidebar-bg: rgba(23, 25, 32, 0.86);
+  --hig-toolbar-bg: rgba(25, 27, 35, 0.88);
+  --hig-surface-elevated: rgba(34, 37, 47, 0.94);
+  --hig-glass-bg: rgba(28, 30, 39, 0.86);
+  --hig-menu-bg: rgba(32, 35, 45, 0.92);
+  --hig-hairline: rgba(255, 255, 255, 0.08);
+  --hig-hairline-strong: rgba(255, 255, 255, 0.14);
+  --hig-hover-fill: rgba(255, 255, 255, 0.065);
+  --hig-active-fill: rgba(255, 255, 255, 0.11);
+  --hig-input-fill: rgba(255, 255, 255, 0.055);
+  --hig-segmented-bg: rgba(255, 255, 255, 0.055);
+  --hig-segmented-thumb: rgba(255, 255, 255, 0.13);
+  --hig-specular-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.15);
+  --hig-specular-subtle: inset 0 0.5px 0 rgba(255, 255, 255, 0.07);
+  --hig-shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+  --hig-ambient-mesh: radial-gradient(960px circle at 10% 0%, rgba(10, 132, 255, 0.06), transparent 52%),
+    radial-gradient(760px circle at 90% 10%, rgba(94, 92, 230, 0.045), transparent 48%);
 
-  /* Elevation, radii & Arco easing */
-  --radius-xs: 0.125rem;
-  --radius: 0.25rem;
-  --radius-card: 0.375rem;
-  --radius-popover: 0.375rem;
-  --radius-dialog: 0.5rem;
+  /* File entry semantic icon tokens (Apple HIG Dark) */
+  --file-folder: 38 100% 58%;
+  --file-symlink: 196 100% 68%;
+  --file-code: 199 94% 64%;
+  --file-data: 48 100% 56%;
+  --file-config: 277 86% 68%;
+  --file-archive: 26 96% 62%;
+  --file-image: 349 92% 66%;
+  --file-audio: 326 84% 67%;
+  --file-video: 276 82% 70%;
+  --file-document: 210 100% 64%;
+  --file-spreadsheet: 135 64% 52%;
+  --file-database: 189 88% 58%;
+  --file-key: 42 100% 58%;
+  --file-executable: 170 76% 50%;
+
+  /* Concentric Optical Radii & Apple Easing */
+  --radius-xs: 4px;
+  --radius-control: 6px;
+  --radius: 7px;
+  --radius-panel: 10px;
+  --radius-card: 10px;
+  --radius-popover: 10px;
+  --radius-dialog: 14px;
   --duration-micro: 140ms;
-  --duration-modal: 180ms;
-  --ease-arco: cubic-bezier(0.34, 0.69, 0.1, 1);
-  --shadow-sm: 0 2px 6px hsl(0 0% 0% / 0.28);
-  --shadow-popover: 0 6px 20px hsl(0 0% 0% / 0.42), 0 0 0 1px hsl(var(--border));
-  --shadow-dialog: 0 16px 48px hsl(0 0% 0% / 0.54), 0 0 0 1px hsl(var(--border));
-  --shadow-toast: 0 8px 24px hsl(0 0% 0% / 0.44);
-  --terminal-bg: 0 0% 6%;
+  --duration-modal: 190ms;
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-arco: var(--ease-apple);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.30), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+  --shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.52), 0 0 0 0.5px rgba(255, 255, 255, 0.12), inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+  --shadow-dialog: 0 26px 68px rgba(0, 0, 0, 0.62), 0 0 0 0.5px rgba(255, 255, 255, 0.14), inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+  --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.48), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --terminal-bg: 228 18% 5.5%;
 }
 
 :root.light {
   color-scheme: light;
-  /* Arco Design Light Palette */
-  --background: 220 23% 97%;
-  --foreground: 220 17% 14%;
-  --text-secondary: 216 15% 36%;
+  /* Apple HIG Sequoia Light Palette */
+  --background: 228 24% 96%;
+  --foreground: 224 18% 12%;
+  --text-secondary: 220 12% 40%;
   --card: 0 0% 100%;
-  --card-foreground: 220 17% 14%;
+  --card-foreground: 224 18% 12%;
   --popover: 0 0% 100%;
-  --popover-foreground: 220 17% 14%;
-  --surface-inset: 220 14% 96%;
-  --fill-subtle: 220 14% 95%;
-  --primary: 222 100% 54%;
-  --primary-hover: 220 100% 63%;
-  --primary-active: 224 87% 44%;
+  --popover-foreground: 224 18% 12%;
+  --surface-inset: 225 18% 95%;
+  --fill-subtle: 225 18% 93.5%;
+  --primary: 211 100% 50%;
+  --primary-hover: 211 100% 44%;
+  --primary-active: 212 100% 39%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 220 14% 96%;
-  --secondary-foreground: 220 17% 14%;
-  --muted: 220 14% 96%;
-  --muted-foreground: 213 10% 57%;
-  --accent: 225 14% 91%;
-  --accent-foreground: 220 17% 14%;
-  --destructive: 0 90% 60%;
-  --destructive-hover: 0 93% 68%;
+  --secondary: 225 16% 94%;
+  --secondary-hover: 225 16% 90%;
+  --secondary-foreground: 224 18% 14%;
+  --muted: 225 16% 94.5%;
+  --muted-foreground: 220 9% 46%;
+  --accent: 225 16% 90.5%;
+  --accent-foreground: 224 18% 12%;
+  --destructive: 3 100% 45%;
+  --destructive-hover: 3 100% 40%;
   --destructive-foreground: 0 0% 100%;
   --danger: var(--destructive);
-  --warning: 29 100% 50%;
-  --success: 134 100% 35%;
-  --border: 225 14% 90%;
-  --border-subtle: 220 14% 94%;
-  --input: 218 11% 81%;
-  --input-hover: 216 12% 72%;
-  --ring: 222 100% 54%;
-  --file-folder: 38 86% 45%;
-  --file-symlink: 187 79% 34%;
-  --file-code: 199 88% 39%;
-  --file-data: 43 89% 38%;
-  --file-config: 258 68% 53%;
-  --file-archive: 25 88% 46%;
-  --file-image: 346 70% 51%;
-  --file-audio: 323 64% 48%;
-  --file-video: 275 65% 53%;
-  --file-document: 217 76% 51%;
-  --file-spreadsheet: 151 62% 35%;
-  --file-database: 187 76% 35%;
-  --file-key: 34 88% 42%;
-  --file-executable: 173 70% 32%;
-  --shadow-sm: 0 2px 5px hsl(220 30% 15% / 0.06);
-  --shadow-popover: 0 6px 20px hsl(220 30% 15% / 0.10), 0 1px 4px hsl(220 30% 15% / 0.06);
-  --shadow-dialog: 0 16px 40px hsl(220 30% 15% / 0.14), 0 2px 8px hsl(220 30% 15% / 0.06);
-  --shadow-toast: 0 8px 24px hsl(220 30% 15% / 0.12);
-  --terminal-bg: 220 20% 10%;
+  --warning: 32 100% 42%;
+  --success: 135 58% 34%;
+  --border: 224 14% 87%;
+  --border-subtle: 224 14% 91.5%;
+  --input: 224 12% 81%;
+  --input-hover: 224 12% 71%;
+  --ring: 211 100% 50%;
+
+  /* Apple HIG Materiality, Vibrancy & Specular Tokens (Light) */
+  --hig-sidebar-bg: rgba(242, 244, 248, 0.92);
+  --hig-toolbar-bg: rgba(248, 249, 252, 0.94);
+  --hig-surface-elevated: #ffffff;
+  --hig-glass-bg: rgba(252, 252, 254, 0.90);
+  --hig-menu-bg: rgba(252, 252, 254, 0.94);
+  --hig-hairline: rgba(15, 23, 42, 0.08);
+  --hig-hairline-strong: rgba(15, 23, 42, 0.14);
+  --hig-hover-fill: rgba(15, 23, 42, 0.048);
+  --hig-active-fill: rgba(15, 23, 42, 0.085);
+  --hig-input-fill: rgba(15, 23, 42, 0.045);
+  --hig-segmented-bg: rgba(15, 23, 42, 0.055);
+  --hig-segmented-thumb: #ffffff;
+  --hig-specular-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+  --hig-specular-subtle: inset 0 0.5px 0 rgba(255, 255, 255, 0.72);
+  --hig-shadow-thumb: 0 1px 2.5px rgba(15, 23, 42, 0.11), 0 0 0 0.5px rgba(15, 23, 42, 0.05);
+  --hig-ambient-mesh: radial-gradient(960px circle at 10% 0%, rgba(0, 122, 255, 0.05), transparent 50%),
+    radial-gradient(760px circle at 90% 10%, rgba(88, 86, 214, 0.035), transparent 46%);
+
+  --file-folder: 35 92% 45%;
+  --file-symlink: 196 86% 36%;
+  --file-code: 201 90% 38%;
+  --file-data: 40 90% 39%;
+  --file-config: 274 62% 48%;
+  --file-archive: 22 86% 46%;
+  --file-image: 348 76% 49%;
+  --file-audio: 325 68% 47%;
+  --file-video: 274 66% 50%;
+  --file-document: 211 90% 46%;
+  --file-spreadsheet: 138 60% 34%;
+  --file-database: 189 80% 34%;
+  --file-key: 34 90% 41%;
+  --file-executable: 172 72% 31%;
+  --shadow-sm: 0 1px 2.5px rgba(15, 23, 42, 0.08), 0 0 0 0.5px rgba(15, 23, 42, 0.04);
+  --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 0.5px rgba(15, 23, 42, 0.08);
+  --shadow-dialog: 0 24px 60px rgba(15, 23, 42, 0.19), 0 0 0 0.5px rgba(15, 23, 42, 0.09);
+  --shadow-toast: 0 10px 28px rgba(15, 23, 42, 0.14), 0 0 0 0.5px rgba(15, 23, 42, 0.07);
+  --terminal-bg: 228 18% 9%;
 }
 
 @media (prefers-color-scheme: light) {
   :root:not(.dark) {
     color-scheme: light;
-    --background: 220 23% 97%;
-    --foreground: 220 17% 14%;
-    --text-secondary: 216 15% 36%;
+    --background: 228 24% 96%;
+    --foreground: 224 18% 12%;
+    --text-secondary: 220 12% 40%;
     --card: 0 0% 100%;
-    --card-foreground: 220 17% 14%;
+    --card-foreground: 224 18% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 220 17% 14%;
-    --surface-inset: 220 14% 96%;
-    --fill-subtle: 220 14% 95%;
-    --primary: 222 100% 54%;
-    --primary-hover: 220 100% 63%;
-    --primary-active: 224 87% 44%;
+    --popover-foreground: 224 18% 12%;
+    --surface-inset: 225 18% 95%;
+    --fill-subtle: 225 18% 93.5%;
+    --primary: 211 100% 50%;
+    --primary-hover: 211 100% 44%;
+    --primary-active: 212 100% 39%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 220 17% 14%;
-    --muted: 220 14% 96%;
-    --muted-foreground: 213 10% 57%;
-    --accent: 225 14% 91%;
-    --accent-foreground: 220 17% 14%;
-    --destructive: 0 90% 60%;
-    --destructive-hover: 0 93% 68%;
+    --secondary: 225 16% 94%;
+    --secondary-hover: 225 16% 90%;
+    --secondary-foreground: 224 18% 14%;
+    --muted: 225 16% 94.5%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 225 16% 90.5%;
+    --accent-foreground: 224 18% 12%;
+    --destructive: 3 100% 45%;
+    --destructive-hover: 3 100% 40%;
     --destructive-foreground: 0 0% 100%;
     --danger: var(--destructive);
-    --warning: 29 100% 50%;
-    --success: 134 100% 35%;
-    --border: 225 14% 90%;
-    --border-subtle: 220 14% 94%;
-    --input: 218 11% 81%;
-    --input-hover: 216 12% 72%;
-    --ring: 222 100% 54%;
-    --file-folder: 38 86% 45%;
-    --file-symlink: 187 79% 34%;
-    --file-code: 199 88% 39%;
-    --file-data: 43 89% 38%;
-    --file-config: 258 68% 53%;
-    --file-archive: 25 88% 46%;
-    --file-image: 346 70% 51%;
-    --file-audio: 323 64% 48%;
-    --file-video: 275 65% 53%;
-    --file-document: 217 76% 51%;
-    --file-spreadsheet: 151 62% 35%;
-    --file-database: 187 76% 35%;
-    --file-key: 34 88% 42%;
-    --file-executable: 173 70% 32%;
-    --shadow-sm: 0 2px 5px hsl(220 30% 15% / 0.06);
-    --shadow-popover: 0 6px 20px hsl(220 30% 15% / 0.10), 0 1px 4px hsl(220 30% 15% / 0.06);
-    --shadow-dialog: 0 16px 40px hsl(220 30% 15% / 0.14), 0 2px 8px hsl(220 30% 15% / 0.06);
-    --shadow-toast: 0 8px 24px hsl(220 30% 15% / 0.12);
-    --terminal-bg: 220 20% 10%;
+    --warning: 32 100% 42%;
+    --success: 135 58% 34%;
+    --border: 224 14% 87%;
+    --border-subtle: 224 14% 91.5%;
+    --input: 224 12% 81%;
+    --input-hover: 224 12% 71%;
+    --ring: 211 100% 50%;
+
+    --hig-sidebar-bg: rgba(242, 244, 248, 0.92);
+    --hig-toolbar-bg: rgba(248, 249, 252, 0.94);
+    --hig-surface-elevated: #ffffff;
+    --hig-glass-bg: rgba(252, 252, 254, 0.90);
+    --hig-menu-bg: rgba(252, 252, 254, 0.94);
+    --hig-hairline: rgba(15, 23, 42, 0.08);
+    --hig-hairline-strong: rgba(15, 23, 42, 0.14);
+    --hig-hover-fill: rgba(15, 23, 42, 0.048);
+    --hig-active-fill: rgba(15, 23, 42, 0.085);
+    --hig-input-fill: rgba(15, 23, 42, 0.045);
+    --hig-segmented-bg: rgba(15, 23, 42, 0.055);
+    --hig-segmented-thumb: #ffffff;
+    --hig-specular-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+    --hig-specular-subtle: inset 0 0.5px 0 rgba(255, 255, 255, 0.72);
+    --hig-shadow-thumb: 0 1px 2.5px rgba(15, 23, 42, 0.11), 0 0 0 0.5px rgba(15, 23, 42, 0.05);
+    --hig-ambient-mesh: radial-gradient(960px circle at 10% 0%, rgba(0, 122, 255, 0.05), transparent 50%),
+      radial-gradient(760px circle at 90% 10%, rgba(88, 86, 214, 0.035), transparent 46%);
+
+    --file-folder: 35 92% 45%;
+    --file-symlink: 196 86% 36%;
+    --file-code: 201 90% 38%;
+    --file-data: 40 90% 39%;
+    --file-config: 274 62% 48%;
+    --file-archive: 22 86% 46%;
+    --file-image: 348 76% 49%;
+    --file-audio: 325 68% 47%;
+    --file-video: 274 66% 50%;
+    --file-document: 211 90% 46%;
+    --file-spreadsheet: 138 60% 34%;
+    --file-database: 189 80% 34%;
+    --file-key: 34 90% 41%;
+    --file-executable: 172 72% 31%;
+    --shadow-sm: 0 1px 2.5px rgba(15, 23, 42, 0.08), 0 0 0 0.5px rgba(15, 23, 42, 0.04);
+    --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 0.5px rgba(15, 23, 42, 0.08);
+    --shadow-dialog: 0 24px 60px rgba(15, 23, 42, 0.19), 0 0 0 0.5px rgba(15, 23, 42, 0.09);
+    --shadow-toast: 0 10px 28px rgba(15, 23, 42, 0.14), 0 0 0 0.5px rgba(15, 23, 42, 0.07);
+    --terminal-bg: 228 18% 9%;
   }
 }
 
@@ -205,15 +269,18 @@ body,
   min-height: 640px;
   margin: 0;
   overflow: hidden;
+  background-color: hsl(var(--background));
 }
 
 body {
   color: hsl(var(--foreground));
-  background: hsl(var(--background));
+  background-color: hsl(var(--background));
+  background-image: var(--hig-ambient-mesh);
   font-family: var(--font-ui);
   font-size: 1rem;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
@@ -257,7 +324,7 @@ svg.lucide {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: hsl(var(--muted-foreground) / 0.28) transparent;
+  scrollbar-color: hsl(var(--muted-foreground) / 0.24) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -271,11 +338,11 @@ svg.lucide {
 
 *::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: hsl(var(--muted-foreground) / 0.28);
+  background: hsl(var(--muted-foreground) / 0.22);
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.48);
+  background: hsl(var(--muted-foreground) / 0.44);
 }
 
 .mono {
@@ -286,16 +353,18 @@ svg.lucide {
 @keyframes arco-dialog-in {
   from {
     opacity: 0;
+    transform: translateY(-6px) scale(0.985);
   }
   to {
     opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes arco-popover-in {
   from {
-    opacity: 1;
-    transform: translateY(-3px) scale(0.99);
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -305,12 +374,12 @@ svg.lucide {
 
 @keyframes arco-toast-in {
   from {
-    opacity: 1;
-    transform: translateX(10px);
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0) scale(1);
   }
 }
 

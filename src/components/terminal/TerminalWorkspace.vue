@@ -602,22 +602,24 @@ defineExpose({ focusActiveTerminal, openSearch, selectRelativeSession, startNewS
   display: flex;
   flex: 0 1 auto;
   min-width: 88px;
-  max-width: 184px;
-  height: 26px;
+  max-width: 196px;
+  height: 27px;
   align-items: center;
-  gap: 5px;
-  padding-inline: 9px 24px;
-  color: hsl(var(--muted-foreground));
+  gap: 6px;
+  padding-inline: 10px 24px;
+  color: hsl(var(--text-secondary));
   font-size: 0.7857rem;
   border: 1px solid transparent;
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
-  transition: color var(--duration-micro) var(--ease-arco),
-    background var(--duration-micro) var(--ease-arco);
+  border-radius: var(--radius);
+  transition:
+    color var(--duration-micro) var(--ease-apple),
+    background var(--duration-micro) var(--ease-apple),
+    box-shadow var(--duration-micro) var(--ease-apple);
 }
 
 .terminal-tab:hover {
   color: hsl(var(--foreground));
-  background: hsl(var(--fill-subtle));
+  background: var(--hig-hover-fill);
 }
 
 .terminal-tab-item {
@@ -625,26 +627,20 @@ defineExpose({ focusActiveTerminal, openSearch, selectRelativeSession, startNewS
   display: flex;
   flex: 0 1 auto;
   min-width: 88px;
-  max-width: 184px;
+  max-width: 196px;
   align-items: center;
 }
 
 .terminal-tab.active {
   color: hsl(var(--foreground));
   font-weight: 500;
-  background: hsl(var(--background));
-  border-color: hsl(var(--border-subtle));
-  border-bottom-color: transparent;
+  background: var(--hig-surface-elevated);
+  border-color: var(--hig-hairline);
+  box-shadow: var(--hig-shadow-thumb);
 }
 
 .terminal-tab.active::after {
-  position: absolute;
-  inset-inline: 6px;
-  inset-block-end: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: hsl(var(--primary));
-  content: '';
+  display: none;
 }
 
 .terminal-tab-name {
@@ -710,26 +706,27 @@ defineExpose({ focusActiveTerminal, openSearch, selectRelativeSession, startNewS
 
 .terminal-layout-button {
   display: inline-flex;
-  flex: 0 0 24px;
-  width: 24px;
-  height: 24px;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
-  color: hsl(var(--muted-foreground));
-  transition: color var(--duration-micro) var(--ease-arco),
-    background var(--duration-micro) var(--ease-arco);
+  color: hsl(var(--text-secondary));
+  transition:
+    color var(--duration-micro) var(--ease-apple),
+    background var(--duration-micro) var(--ease-apple);
 }
 
 .terminal-layout-button.active {
   color: hsl(var(--primary));
-  background: hsl(var(--primary) / 0.12);
+  background: hsl(var(--primary) / 0.14);
 }
 
 .terminal-layout-button:hover:not(:disabled) {
   color: hsl(var(--foreground));
-  background: hsl(var(--fill-subtle));
+  background: var(--hig-hover-fill);
 }
 
 .terminal-layout-button:disabled {

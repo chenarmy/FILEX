@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.1.35] - 2026-12-09
+
+### Changed
+
+- **Apple HIG Aesthetic Polish, Tokens & Spacing Refinement / Apple HIG 风格视觉、材质与间距升级（零布局与功能改动）** (`src/styles/theme.css`, `src/styles/hig-theme.css`, `src/main.ts`, `src/components/connections/ConnectionsPane.vue`, `src/components/terminal/TerminalWorkspace.vue`, `docs/UX_DESIGN.md`, `docs/prototypes/filex-hig-prototype.html`):
+  - Upgraded dark and light semantic palettes to Apple HIG-inspired Obsidian Dark and Sequoia Light luminance tiers, adding translucent vibrancy surfaces (`--hig-sidebar-bg`, `--hig-toolbar-bg`, `--hig-glass-bg`, `--hig-menu-bg`), subtle top specular edges, hairline separators, and fixing `#app` / `html` background bleeding in Light Mode.
+  - Defined missing concentric optical corner-radius tokens (`--radius-control: 6px`, `--radius: 7px`, `--radius-panel` / `--radius-card` / `--radius-popover: 10px`, `--radius-dialog: 14px`) and smooth Apple easing across buttons, inputs, tabs, segmented controls, cards, frosted modal sheets, Spotlight command palette, and translucent context menus.
+  - Refined optical spacing and visual noise without altering any workbench layout or feature: unified 44 px translucent top bar, macOS segmented navigation tabs and source-list rows, floating rounded active session tabs, borderless hover-lit terminal quick-ops chips, crisp 1 px visual hairline pane resizers inside 5 px hit targets, and Finder-inspired file browser surfaces.
+
 ## [0.1.34] - 2026-12-08
 
 ### Added

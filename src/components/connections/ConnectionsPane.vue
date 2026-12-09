@@ -970,24 +970,24 @@ defineExpose({ focusFilter });
   overflow: hidden;
 }
 .connections-pane.mode-connections {
-  grid-template-rows: 32px auto 30px minmax(0, 1fr);
+  grid-template-rows: 34px auto 38px minmax(0, 1fr);
 }
 .connections-pane.mode-recent,
 .connections-pane.mode-tunnels,
 .connections-pane.mode-snippets {
-  grid-template-rows: 32px 30px minmax(0, 1fr);
+  grid-template-rows: 34px 38px minmax(0, 1fr);
 }
 .pane-search-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
-  padding: 6px 8px 7px;
-  border-bottom: 1px solid hsl(var(--border-subtle));
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--hig-hairline);
 }
 .pane-search-block .pane-search {
   margin: 0;
-  height: 26px;
+  height: 28px;
   min-width: 0;
 }
 .connection-type-filters {
@@ -1002,29 +1002,29 @@ defineExpose({ focusFilter });
   align-items: center;
   gap: 3px;
   flex: 0 0 auto;
-  height: 21px;
-  padding: 0 6px;
+  height: 22px;
+  padding: 0 7px;
   border-radius: 999px;
-  border: 1px solid hsl(var(--border-subtle));
-  background: hsl(var(--surface-inset));
-  color: hsl(var(--muted-foreground));
+  border: 1px solid transparent;
+  background: transparent;
+  color: hsl(var(--text-secondary));
   font-size: 0.6875rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    color var(--duration-micro) var(--ease-arco),
-    background-color var(--duration-micro) var(--ease-arco),
-    border-color var(--duration-micro) var(--ease-arco);
+    color var(--duration-micro) var(--ease-apple),
+    background-color var(--duration-micro) var(--ease-apple),
+    border-color var(--duration-micro) var(--ease-apple);
 }
 .type-filter-chip:hover {
   color: hsl(var(--foreground));
-  border-color: hsl(var(--border));
+  background: var(--hig-hover-fill);
 }
 .type-filter-chip.active {
   color: hsl(var(--primary));
   background: hsl(var(--primary) / 0.14);
-  border-color: hsl(var(--primary) / 0.45);
+  border-color: hsl(var(--primary) / 0.24);
   font-weight: 600;
 }
 .type-filter-chip small {
@@ -1032,60 +1032,52 @@ defineExpose({ focusFilter });
   opacity: 0.85;
 }
 .connection-row.has-icon {
-  grid-template-columns: 8px 22px minmax(0, 1fr);
-  gap: 6px;
+  grid-template-columns: 8px 24px minmax(0, 1fr);
+  gap: 7px;
 }
 .connection-type-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   flex: 0 0 auto;
-  background: hsl(var(--surface-inset));
+  background: var(--hig-input-fill);
   color: hsl(var(--muted-foreground));
-  border: 1px solid hsl(var(--border-subtle));
+  border: 1px solid transparent;
 }
 .connection-type-icon.kind-ssh {
   color: hsl(var(--primary));
-  background: hsl(var(--primary) / 0.12);
-  border-color: hsl(var(--primary) / 0.28);
+  background: hsl(var(--primary) / 0.14);
 }
 .connection-type-icon.kind-vnc {
   color: hsl(var(--file-document));
   background: hsl(var(--file-document) / 0.14);
-  border-color: hsl(var(--file-document) / 0.3);
 }
 .connection-type-icon.kind-rdp {
   color: hsl(var(--file-config));
   background: hsl(var(--file-config) / 0.14);
-  border-color: hsl(var(--file-config) / 0.3);
 }
 .connection-type-icon.kind-ftps {
   color: hsl(var(--success));
   background: hsl(var(--success) / 0.14);
-  border-color: hsl(var(--success) / 0.3);
 }
 .connection-type-icon.kind-ftp {
   color: hsl(var(--warning));
   background: hsl(var(--warning) / 0.16);
-  border-color: hsl(var(--warning) / 0.35);
 }
 .connection-type-icon.kind-telnet {
   color: hsl(var(--destructive));
   background: hsl(var(--destructive) / 0.14);
-  border-color: hsl(var(--destructive) / 0.32);
 }
 .connection-type-icon.kind-serial {
   color: hsl(var(--file-symlink));
   background: hsl(var(--file-symlink) / 0.14);
-  border-color: hsl(var(--file-symlink) / 0.3);
 }
 .connection-type-icon.kind-local {
   color: hsl(var(--file-spreadsheet));
   background: hsl(var(--file-spreadsheet) / 0.14);
-  border-color: hsl(var(--file-spreadsheet) / 0.3);
 }
 .recent-list {
   min-height: 0;

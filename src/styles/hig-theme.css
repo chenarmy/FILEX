@@ -1,0 +1,926 @@
+/* ==========================================================================
+   FILEX Apple HIG Visual Refinement Layer
+   Pure visual styling, materiality, concentric radii, hairline borders, and
+   optical spacing — preserves all existing FILEX layouts and functionality.
+   ========================================================================== */
+
+/* --- 1. Application Shell & Unified 44px Top Context Bar ------------------ */
+
+.workbench-shell,
+.workbench-shell.task-open {
+  grid-template-rows: 44px minmax(0, 1fr) 24px;
+  background-color: hsl(var(--background));
+  background-image: var(--hig-ambient-mesh);
+}
+
+.context-bar {
+  gap: 10px;
+  padding-inline: 12px 10px;
+  background: var(--hig-toolbar-bg);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border-bottom: 1px solid var(--hig-hairline);
+  box-shadow: var(--hig-specular-subtle);
+}
+
+.brand {
+  gap: 8px;
+  min-width: 112px;
+  padding: 2px 8px 2px 4px;
+  border-radius: var(--radius);
+  font-size: 0.8929rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  transition: background-color var(--duration-micro) var(--ease-apple);
+}
+
+.brand:hover {
+  background: var(--hig-hover-fill);
+}
+
+.brand-mark {
+  width: 23px;
+  height: 23px;
+  border-radius: 6.5px;
+  background: linear-gradient(160deg, #329bff 0%, #0a74ff 55%, #0055d4 100%);
+  box-shadow:
+    0 2px 6px rgba(10, 132, 255, 0.34),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.45);
+}
+
+.global-search {
+  max-width: 430px;
+  height: 28px;
+  padding-inline: 10px;
+  gap: 7px;
+  background: var(--hig-input-fill);
+  border: 1px solid var(--hig-hairline);
+  border-radius: var(--radius);
+}
+
+.global-search:hover,
+.pane-search:hover {
+  background: var(--hig-hover-fill);
+  border-color: var(--hig-hairline-strong);
+}
+
+.global-search:focus-within,
+.pane-search:focus-within {
+  background: hsl(var(--card));
+  border-color: hsl(var(--ring) / 0.78);
+  box-shadow: 0 0 0 2.5px hsl(var(--ring) / 0.16);
+}
+
+.global-search input:focus-visible,
+.pane-search input:focus-visible,
+.command-palette-search input:focus-visible {
+  outline: none;
+}
+
+/* --- 2. Unified Tactile Controls & Buttons -------------------------------- */
+
+.button,
+.toolbar-button,
+.icon-button,
+.window-control {
+  border-radius: var(--radius);
+  transition:
+    color var(--duration-micro) var(--ease-apple),
+    background-color var(--duration-micro) var(--ease-apple),
+    border-color var(--duration-micro) var(--ease-apple),
+    box-shadow var(--duration-micro) var(--ease-apple),
+    transform var(--duration-micro) var(--ease-apple);
+}
+
+.context-actions {
+  gap: 5px;
+}
+
+.context-actions .button {
+  min-height: 27px;
+  padding: 3px 11px;
+  font-size: 0.8214rem;
+}
+
+.button {
+  min-height: 29px;
+  padding: 4px 12px;
+  background: var(--hig-input-fill);
+  border: 1px solid var(--hig-hairline-strong);
+  font-size: 0.8214rem;
+  font-weight: 500;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--hig-hover-fill);
+  border-color: hsl(var(--input-hover));
+}
+
+.button.primary {
+  background: hsl(var(--primary));
+  border-color: transparent;
+  box-shadow:
+    0 1px 3px hsl(var(--primary) / 0.3),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.32);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: hsl(var(--primary-hover));
+  border-color: transparent;
+}
+
+.button.danger {
+  border-color: transparent;
+  box-shadow:
+    0 1px 3px hsl(var(--destructive) / 0.28),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.24);
+}
+
+.icon-button {
+  width: 27px;
+  height: 27px;
+  border-radius: var(--radius);
+  color: hsl(var(--text-secondary));
+}
+
+.icon-button:hover:not(:disabled),
+.toolbar-button:hover:not(:disabled) {
+  color: hsl(var(--foreground));
+  background: var(--hig-hover-fill);
+}
+
+.icon-button[aria-pressed="true"],
+.icon-button.active {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.14);
+  border-color: transparent;
+}
+
+.toolbar-button {
+  height: 26px;
+  padding-inline: 9px;
+  font-size: 0.8214rem;
+}
+
+.toolbar-button.active {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.14);
+  border-color: transparent;
+}
+
+.toolbar-divider {
+  height: 15px;
+  margin-inline: 2px;
+  background: var(--hig-hairline-strong);
+}
+
+.window-controls {
+  gap: 3px;
+  margin-inline-start: 4px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--hig-hairline);
+}
+
+.window-control {
+  width: 27px;
+  height: 27px;
+  border-radius: var(--radius-control);
+}
+
+.window-control:hover {
+  background: var(--hig-hover-fill);
+}
+
+.activity-badge {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+/* --- 3. Hairline Resizers (1px Visual Line inside 5px Hit Target) --------- */
+
+.pane-resizer {
+  background: transparent;
+  transition: background-color var(--duration-micro) var(--ease-apple);
+}
+
+.pane-resizer::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 2px;
+  width: 1px;
+  background: var(--hig-hairline);
+  transition:
+    background-color var(--duration-micro) var(--ease-apple),
+    width var(--duration-micro) var(--ease-apple);
+}
+
+.pane-resizer.horizontal::before {
+  inset-inline: 0;
+  inset-block-start: 2px;
+  width: auto;
+  height: 1px;
+  transition:
+    background-color var(--duration-micro) var(--ease-apple),
+    height var(--duration-micro) var(--ease-apple);
+}
+
+.pane-resizer:hover,
+.pane-resizer:focus-visible {
+  background: transparent;
+}
+
+.pane-resizer:hover::before,
+.pane-resizer:focus-visible::before {
+  background: hsl(var(--primary) / 0.82);
+  width: 2px;
+}
+
+.pane-resizer.horizontal:hover::before,
+.pane-resizer.horizontal:focus-visible::before {
+  width: auto;
+  height: 2px;
+}
+
+/* --- 4. Left Sidebar (macOS Translucent Source List) ---------------------- */
+
+.connections-pane {
+  background: var(--hig-sidebar-bg);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-inline-end: 0;
+}
+
+.pane-title-row {
+  padding-inline: 12px 8px;
+  border-bottom: 1px solid var(--hig-hairline);
+  font-size: 0.8214rem;
+  font-weight: 600;
+}
+
+.pane-search {
+  background: var(--hig-input-fill);
+  border: 1px solid var(--hig-hairline);
+  border-radius: var(--radius);
+  padding-inline: 8px;
+}
+
+/* Transform 4-tab bar into Apple Segmented Control (same DOM & grid) */
+.nav-mode {
+  margin: 6px 8px 4px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: var(--hig-segmented-bg);
+  border: 1px solid var(--hig-hairline);
+  border-bottom: 1px solid var(--hig-hairline);
+}
+
+.nav-mode button {
+  height: 24px;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: hsl(var(--text-secondary));
+}
+
+.nav-mode button:hover {
+  color: hsl(var(--foreground));
+  background: var(--hig-hover-fill);
+}
+
+.nav-mode button[aria-selected="true"] {
+  color: hsl(var(--foreground));
+  background: var(--hig-segmented-thumb);
+  box-shadow: var(--hig-shadow-thumb);
+  font-weight: 600;
+}
+
+.nav-mode button[aria-selected="true"]::after,
+.inspector-tabs button[aria-selected="true"]::after,
+.task-tabs button[aria-selected="true"]::after {
+  display: none;
+}
+
+.connection-tree {
+  padding: 6px 4px 10px;
+}
+
+.connection-group {
+  margin-bottom: 6px;
+}
+
+.connection-group h2 {
+  height: 24px;
+  padding-inline: 10px;
+  font-size: 0.7143rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: hsl(var(--muted-foreground));
+}
+
+.connection-row-shell {
+  width: calc(100% - 10px);
+  margin-inline: 5px;
+  margin-block: 1px;
+}
+
+.connection-row {
+  min-height: 40px;
+  padding: 6px 9px;
+  border-radius: var(--radius);
+}
+
+.connection-row:hover,
+.connection-row:focus-visible {
+  background: var(--hig-hover-fill);
+}
+
+.connection-row.selected {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.14);
+}
+
+.connection-row.selected::before {
+  display: none;
+}
+
+.connection-copy strong {
+  font-size: 0.8571rem;
+  font-weight: 550;
+}
+
+.connection-copy small {
+  font-size: 0.7143rem;
+}
+
+.connection-favorite-toggle {
+  border-radius: var(--radius-control);
+}
+
+.connection-favorite-toggle:hover:not(:disabled),
+.connection-favorite-toggle:focus-visible {
+  background: var(--hig-hover-fill);
+}
+
+/* --- 5. Center Workspace & Session Tab Bar -------------------------------- */
+
+.center-column {
+  background: hsl(var(--card));
+  border-inline-end: 1px solid var(--hig-hairline);
+}
+
+.session-tabs-bar {
+  min-height: 34px;
+  padding-block: 3px;
+  padding-inline: 8px;
+  gap: 8px;
+  background: var(--hig-toolbar-bg);
+  border-bottom: 1px solid var(--hig-hairline);
+}
+
+.security-summary {
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: hsl(var(--warning) / 0.12);
+  border: 1px solid hsl(var(--warning) / 0.22);
+  font-size: 0.7143rem;
+  font-weight: 500;
+}
+
+.security-summary.error {
+  background: hsl(var(--destructive) / 0.14);
+  border-color: hsl(var(--destructive) / 0.26);
+}
+
+/* --- 6. Terminal Surface, Command Input Bar & Quick Ops Strip ------------- */
+
+.terminal-surface {
+  padding: 12px 16px;
+}
+
+.command-input-bar {
+  padding: 7px 12px;
+  background: var(--hig-toolbar-bg);
+  border-top: 1px solid var(--hig-hairline);
+}
+
+.command-input {
+  min-height: 30px;
+  height: 30px;
+  padding: 5px 10px;
+  border-radius: var(--radius);
+  background: var(--hig-input-fill);
+  border: 1px solid var(--hig-hairline-strong);
+}
+
+.command-input:focus-visible {
+  background: hsl(var(--card));
+  border-color: hsl(var(--ring) / 0.8);
+  box-shadow: 0 0 0 2.5px hsl(var(--ring) / 0.16);
+}
+
+.command-input-action {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius);
+  background: var(--hig-input-fill);
+  border: 1px solid var(--hig-hairline-strong);
+}
+
+.command-input-action:hover:not(:disabled),
+.command-input-action:focus-visible {
+  background: var(--hig-hover-fill);
+}
+
+/* De-box Quick Ops bar into calm macOS-style toolbar chips */
+.terminal-pane-status {
+  min-height: 32px;
+  padding: 4px 12px;
+  gap: 4px 10px;
+  background: var(--hig-toolbar-bg);
+  border-top: 1px solid var(--hig-hairline);
+}
+
+.terminal-state-pill,
+.terminal-env-pill {
+  height: 21px;
+  padding: 0 8px;
+  border-color: var(--hig-hairline);
+  background: var(--hig-input-fill);
+  font-size: 0.7143rem;
+}
+
+.terminal-quick-ops {
+  gap: 3px;
+}
+
+.quick-op-button {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  border-color: transparent;
+  background: transparent;
+  color: hsl(var(--text-secondary));
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.quick-op-button:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--hig-hover-fill);
+  color: hsl(var(--foreground));
+}
+
+.quick-op-button.active {
+  border-color: transparent;
+  background: hsl(var(--primary) / 0.15);
+  color: hsl(var(--primary));
+}
+
+.quick-op-button.quick-op-docker {
+  border-color: transparent;
+  background: hsl(var(--primary) / 0.11);
+  color: hsl(var(--primary));
+}
+
+.quick-op-button.quick-op-docker:hover:not(:disabled) {
+  border-color: transparent;
+  background: hsl(var(--primary) / 0.19);
+}
+
+.quick-op-divider {
+  height: 13px;
+  margin-inline: 3px;
+  background: var(--hig-hairline-strong);
+}
+
+/* --- 7. Bottom File Browser Panel (Finder-Inspired Precision) ------------- */
+
+.file-browser-panel {
+  background: hsl(var(--card));
+}
+
+.file-browser-panel-header {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  gap: 8px;
+  background: var(--hig-toolbar-bg);
+  border-bottom: 1px solid var(--hig-hairline);
+}
+
+.file-browser-subtabs {
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: var(--hig-segmented-bg);
+  border: 1px solid var(--hig-hairline);
+}
+
+.file-browser-subtabs button {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.75rem;
+}
+
+.file-browser-subtabs button.active {
+  color: hsl(var(--foreground));
+  background: var(--hig-segmented-thumb);
+  box-shadow: var(--hig-shadow-thumb);
+}
+
+.chip-toggle {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hig-hairline);
+  background: var(--hig-input-fill);
+  font-size: 0.75rem;
+}
+
+.chip-toggle:hover:not(:disabled) {
+  border-color: var(--hig-hairline-strong);
+  background: var(--hig-hover-fill);
+}
+
+.chip-toggle.active {
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary) / 0.28);
+  background: hsl(var(--primary) / 0.13);
+}
+
+.file-browser-pane + .file-browser-pane {
+  border-inline-start: 1px solid var(--hig-hairline);
+}
+
+.file-browser-pane-heading {
+  min-height: 31px;
+  padding: 0 10px;
+  gap: 8px;
+  background: hsl(var(--card));
+  border-bottom: 1px solid var(--hig-hairline);
+}
+
+.file-browser-pane-heading .path-breadcrumb input {
+  border-radius: var(--radius-control);
+  border-color: transparent;
+  background: transparent;
+}
+
+.file-browser-pane-heading .path-breadcrumb input:hover {
+  background: var(--hig-input-fill);
+  border-color: var(--hig-hairline);
+}
+
+.file-browser-pane-heading .path-breadcrumb input:focus-visible {
+  background: hsl(var(--card));
+  border-color: hsl(var(--ring) / 0.75);
+  box-shadow: 0 0 0 2px hsl(var(--ring) / 0.16);
+}
+
+.directory-tree {
+  background: var(--hig-sidebar-bg);
+  border-inline-end: 1px solid var(--hig-hairline);
+}
+
+.directory-tree-header {
+  border-bottom: 1px solid var(--hig-hairline);
+  background: transparent;
+}
+
+.directory-tree-node-row {
+  margin-inline: 4px;
+  border-radius: var(--radius-control);
+}
+
+.file-table-header {
+  height: 26px;
+  padding: 0 12px;
+  background: hsl(var(--card));
+  border-bottom: 1px solid var(--hig-hairline);
+  color: hsl(var(--muted-foreground));
+  font-size: 0.7143rem;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.file-table-row {
+  min-height: 27px;
+  height: 27px;
+  padding-inline: 12px;
+  border-bottom: 1px solid transparent;
+}
+
+.file-table-row:hover {
+  background: var(--hig-hover-fill);
+}
+
+.file-table-row.selected,
+.file-row.selected {
+  background: hsl(var(--primary) / 0.13);
+}
+
+.file-browser-footer {
+  min-height: 26px;
+  padding: 0 10px;
+  background: var(--hig-toolbar-bg);
+  border-top: 1px solid var(--hig-hairline);
+}
+
+/* --- 8. Right Inspector, Host Panel & AI Assistant ------------------------ */
+
+.host-panel,
+.inspector-pane,
+.assistant-panel {
+  background: var(--hig-sidebar-bg);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-color: var(--hig-hairline);
+}
+
+.inspector-tabs,
+.task-tabs {
+  margin: 6px 8px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: var(--hig-segmented-bg);
+  border: 1px solid var(--hig-hairline);
+}
+
+.inspector-tabs button,
+.task-tabs button {
+  height: 24px;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.75rem;
+}
+
+.inspector-tabs button[aria-selected="true"],
+.task-tabs button[aria-selected="true"] {
+  color: hsl(var(--foreground));
+  background: var(--hig-segmented-thumb);
+  box-shadow: var(--hig-shadow-thumb);
+  font-weight: 600;
+}
+
+/* Apple System Settings Grouped Cards */
+.host-panel-card,
+.monitor-overview-card,
+.inspector-section,
+.assistant-proposal-card,
+.settings-group {
+  background: hsl(var(--card));
+  border: 1px solid var(--hig-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: var(--hig-specular-subtle);
+}
+
+.host-panel {
+  gap: 10px;
+  padding: 10px;
+}
+
+.host-panel-card {
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.host-meter-bar,
+.meter-bar,
+.progress-track {
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--hig-input-fill);
+}
+
+.host-meter-fill,
+.meter-fill,
+.progress-fill {
+  border-radius: 999px;
+}
+
+.assistant-header {
+  flex: 0 0 40px;
+  padding-inline: 10px 8px;
+  background: var(--hig-toolbar-bg);
+  border-bottom: 1px solid var(--hig-hairline);
+}
+
+/* --- 9. Task Drawer & Global 24px Status Bar ------------------------------ */
+
+.task-drawer {
+  background: var(--hig-glass-bg);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border-top: 1px solid var(--hig-hairline);
+  box-shadow: var(--shadow-popover);
+}
+
+.task-header {
+  border-bottom: 1px solid var(--hig-hairline);
+  background: transparent;
+}
+
+.status-bar {
+  padding-inline: 12px;
+  background: var(--hig-toolbar-bg);
+  border-top: 1px solid var(--hig-hairline);
+  color: hsl(var(--muted-foreground));
+  font-size: 0.7143rem;
+}
+
+/* --- 10. HIG Floating Sheets, Spotlight Command Palette & Context Menus --- */
+
+.dialog-layer {
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.dialog,
+.command-palette {
+  background: var(--hig-glass-bg);
+  backdrop-filter: blur(34px) saturate(190%);
+  -webkit-backdrop-filter: blur(34px) saturate(190%);
+  border: 1px solid var(--hig-hairline-strong);
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--shadow-dialog);
+}
+
+.dialog-header {
+  padding-inline: 20px 14px;
+  background: transparent;
+  border-bottom: 1px solid var(--hig-hairline);
+}
+
+.dialog-footer {
+  padding-inline: 20px;
+  gap: 8px;
+  background: var(--hig-input-fill);
+  border-top: 1px solid var(--hig-hairline);
+}
+
+.dialog:not(.command-palette) input:not([type="checkbox"]):not([type="radio"]),
+.dialog:not(.command-palette) select,
+.dialog:not(.command-palette) textarea {
+  border-radius: var(--radius);
+  border-color: var(--hig-hairline-strong);
+  background: var(--hig-input-fill);
+}
+
+.dialog:not(.command-palette) input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+.dialog:not(.command-palette) select:focus-visible,
+.dialog:not(.command-palette) textarea:focus-visible {
+  background: hsl(var(--card));
+  border-color: hsl(var(--ring) / 0.8);
+  box-shadow: 0 0 0 2.5px hsl(var(--ring) / 0.16);
+  outline: none;
+}
+
+.settings-nav {
+  background: var(--hig-sidebar-bg);
+  border-inline-end: 1px solid var(--hig-hairline);
+}
+
+.settings-nav button:hover {
+  background: var(--hig-hover-fill);
+}
+
+.settings-nav button[aria-current="page"] {
+  border-color: transparent;
+  background: hsl(var(--primary) / 0.14);
+}
+
+.segmented {
+  padding: 2px;
+  background: var(--hig-segmented-bg);
+  border: 1px solid var(--hig-hairline);
+  border-radius: var(--radius);
+}
+
+.segmented button {
+  border-radius: calc(var(--radius) - 2px);
+}
+
+.segmented button:hover:not([aria-pressed="true"]):not(:disabled) {
+  background: var(--hig-hover-fill);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--hig-segmented-thumb);
+  border-color: transparent;
+  box-shadow: var(--hig-shadow-thumb);
+}
+
+/* Spotlight Command Palette */
+.command-palette-search {
+  min-height: 50px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--hig-hairline);
+}
+
+.command-palette-search:focus-within {
+  box-shadow: none;
+}
+
+.command-palette-search input {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.command-palette-results {
+  padding: 6px;
+  gap: 2px;
+}
+
+.command-palette-option {
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: var(--radius);
+  background: transparent;
+}
+
+.command-palette-option:hover:not(:disabled):not([aria-selected="true"]) {
+  background: var(--hig-hover-fill);
+}
+
+.command-palette-option[aria-selected="true"] {
+  color: #ffffff;
+  background: hsl(var(--primary));
+  border-color: transparent;
+  font-weight: 500;
+}
+
+.command-palette-option[aria-selected="true"] kbd {
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.18);
+  border-color: transparent;
+}
+
+.command-palette-option kbd {
+  border-radius: 5px;
+  background: var(--hig-input-fill);
+  border: 1px solid var(--hig-hairline);
+}
+
+.command-palette-footer {
+  background: var(--hig-input-fill);
+  border-top: 1px solid var(--hig-hairline);
+}
+
+/* macOS Translucent Context Menus */
+.file-context-menu,
+.file-context-submenu {
+  padding: 5px;
+  border: 1px solid var(--hig-hairline-strong);
+  border-radius: var(--radius-popover);
+  background: var(--hig-menu-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  box-shadow: var(--shadow-popover);
+}
+
+.file-context-menu > button,
+.file-context-submenu > button {
+  min-height: 26px;
+  padding: 3px 9px;
+  border-radius: var(--radius-control);
+  font-size: 0.8214rem;
+}
+
+.file-context-menu button:hover:not(:disabled),
+.file-context-menu button:focus-visible:not(:disabled),
+.file-context-submenu button:hover:not(:disabled),
+.file-context-submenu button:focus-visible:not(:disabled) {
+  background: hsl(var(--primary));
+  color: #ffffff;
+}
+
+.file-context-menu button:hover:not(:disabled) .menu-check-icon,
+.file-context-submenu button:hover:not(:disabled) .menu-check-icon {
+  color: #ffffff;
+}
+
+.file-context-menu button.danger:hover:not(:disabled),
+.file-context-menu button.danger:focus-visible:not(:disabled) {
+  background: hsl(var(--destructive));
+  color: #ffffff;
+}
+
+.file-context-separator {
+  margin: 4px 6px;
+  background: var(--hig-hairline);
+}
+
+/* Floating Toast Notification */
+.toast-notice {
+  border-radius: var(--radius-card);
+  background: var(--hig-glass-bg);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid var(--hig-hairline-strong);
+  box-shadow: var(--shadow-toast);
+}

@@ -1,0 +1,3228 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-density="compact">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FILEX — Apple HIG Aesthetic Redesign Prototype</title>
+  <style>
+    /* ==========================================================================
+       FILEX Design System — Apple Human Interface Guidelines (HIG) Adaptation
+       Preserves FILEX dense desktop workbench grammar & security invariants
+       ========================================================================== */
+
+    :root {
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
+
+      /* Typography scale (adjustable via data-density) */
+      --text-base: 12px;
+      --text-xs: 10px;
+      --text-sm: 11px;
+      --text-md: 13px;
+      --text-lg: 15px;
+
+      /* Concentric Optical Radii */
+      --radius-xs: 4px;
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 11px;
+      --radius-xl: 14px;
+      --radius-pill: 999px;
+
+      /* HIG Spring & Smooth Easing */
+      --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-micro: cubic-bezier(0.25, 0.1, 0.25, 1);
+      --dur-fast: 140ms;
+      --dur-normal: 220ms;
+
+      /* Layout Dimensions */
+      --topbar-h: 44px;
+      --tabbar-h: 34px;
+      --statusbar-h: 24px;
+      --sidebar-w: 244px;
+      --inspector-w: 296px;
+      --files-h: 236px;
+      --drawer-h: 176px;
+    }
+
+    /* ---------------- DARK THEME (Obsidian Graphite & Vibrancy) ---------------- */
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+
+      /* Luminance-layered Surfaces */
+      --bg-canvas: #111216;
+      --bg-sidebar: rgba(24, 26, 32, 0.78);
+      --bg-toolbar: rgba(26, 28, 35, 0.84);
+      --bg-surface: #1A1C23;
+      --bg-surface-elevated: #22252F;
+      --bg-well: #0C0D11;
+      --bg-input: rgba(255, 255, 255, 0.055);
+      --bg-input-focus: rgba(255, 255, 255, 0.085);
+      --bg-hover: rgba(255, 255, 255, 0.065);
+      --bg-active: rgba(255, 255, 255, 0.105);
+      --bg-segmented: rgba(255, 255, 255, 0.055);
+      --bg-segmented-thumb: rgba(255, 255, 255, 0.13);
+      --bg-glass: rgba(30, 32, 40, 0.80);
+      --bg-menu: rgba(34, 37, 46, 0.86);
+
+      /* Hairline Borders & Specular Highlights */
+      --border-hairline: rgba(255, 255, 255, 0.075);
+      --border-strong: rgba(255, 255, 255, 0.13);
+      --border-focus: rgba(10, 132, 255, 0.75);
+      --specular-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+      --specular-subtle: inset 0 0.5px 0 rgba(255, 255, 255, 0.07);
+
+      /* 4-Tier Apple Ink Hierarchy */
+      --ink-1: rgba(255, 255, 255, 0.92);
+      --ink-2: rgba(255, 255, 255, 0.62);
+      --ink-3: rgba(255, 255, 255, 0.40);
+      --ink-4: rgba(255, 255, 255, 0.22);
+
+      /* Apple System Semantic Colors (Dark) */
+      --accent: #0A84FF;
+      --accent-hover: #3098FF;
+      --accent-soft: rgba(10, 132, 255, 0.17);
+      --accent-ink: #5AC8FA;
+      --green: #30D158;
+      --green-soft: rgba(48, 209, 88, 0.15);
+      --amber: #FF9F0A;
+      --amber-soft: rgba(255, 159, 10, 0.16);
+      --red: #FF453A;
+      --red-soft: rgba(255, 69, 58, 0.16);
+      --indigo: #5E5CE6;
+      --purple: #BF5AF2;
+      --purple-soft: rgba(191, 90, 242, 0.16);
+      --teal: #64D2FF;
+      --teal-soft: rgba(100, 210, 255, 0.15);
+      --yellow: #FFD60A;
+
+      /* Shadows */
+      --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+      --shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.52), 0 0 0 0.5px rgba(255, 255, 255, 0.12), inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+      --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.64), 0 0 0 0.5px rgba(255, 255, 255, 0.14), inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+
+      /* Ambient subtle vibrancy backdrop */
+      --ambient-mesh: radial-gradient(900px circle at 12% 0%, rgba(10, 132, 255, 0.065), transparent 55%),
+                      radial-gradient(700px circle at 88% 12%, rgba(94, 92, 230, 0.05), transparent 50%);
+    }
+
+    /* ---------------- LIGHT THEME (macOS Sequoia Clarity) ---------------- */
+    :root[data-theme="light"] {
+      color-scheme: light;
+
+      --bg-canvas: #F3F4F8;
+      --bg-sidebar: rgba(235, 237, 243, 0.78);
+      --bg-toolbar: rgba(246, 247, 250, 0.86);
+      --bg-surface: #FFFFFF;
+      --bg-surface-elevated: #FFFFFF;
+      --bg-well: #15171F; /* Deep calm terminal well even in light chrome */
+      --bg-input: rgba(0, 0, 0, 0.045);
+      --bg-input-focus: #FFFFFF;
+      --bg-hover: rgba(0, 0, 0, 0.045);
+      --bg-active: rgba(0, 0, 0, 0.08);
+      --bg-segmented: rgba(0, 0, 0, 0.055);
+      --bg-segmented-thumb: #FFFFFF;
+      --bg-glass: rgba(252, 252, 254, 0.86);
+      --bg-menu: rgba(252, 252, 254, 0.90);
+
+      --border-hairline: rgba(0, 0, 0, 0.075);
+      --border-strong: rgba(0, 0, 0, 0.13);
+      --border-focus: rgba(0, 122, 255, 0.72);
+      --specular-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+      --specular-subtle: inset 0 0.5px 0 rgba(255, 255, 255, 0.7);
+
+      --ink-1: rgba(0, 0, 0, 0.88);
+      --ink-2: rgba(0, 0, 0, 0.56);
+      --ink-3: rgba(0, 0, 0, 0.38);
+      --ink-4: rgba(0, 0, 0, 0.20);
+
+      --accent: #007AFF;
+      --accent-hover: #0066D6;
+      --accent-soft: rgba(0, 122, 255, 0.11);
+      --accent-ink: #0062CC;
+      --green: #248A3D;
+      --green-soft: rgba(40, 205, 65, 0.13);
+      --amber: #C96A00;
+      --amber-soft: rgba(255, 149, 0, 0.14);
+      --red: #D70015;
+      --red-soft: rgba(255, 59, 48, 0.12);
+      --indigo: #5856D6;
+      --purple: #8944AB;
+      --purple-soft: rgba(175, 82, 222, 0.12);
+      --teal: #0071A4;
+      --teal-soft: rgba(50, 173, 230, 0.14);
+      --yellow: #B25000;
+
+      --shadow-thumb: 0 1px 2.5px rgba(0, 0, 0, 0.11), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+      --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+      --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.20), 0 0 0 0.5px rgba(0, 0, 0, 0.09);
+
+      --ambient-mesh: radial-gradient(900px circle at 10% 0%, rgba(0, 122, 255, 0.055), transparent 50%),
+                      radial-gradient(700px circle at 90% 10%, rgba(88, 86, 214, 0.04), transparent 50%);
+    }
+
+    /* Density scaling (honors FILEX typography scale invariant) */
+    :root[data-density="standard"] {
+      --text-base: 13px;
+      --text-xs: 10.5px;
+      --text-sm: 12px;
+      --text-md: 14px;
+      --text-lg: 16px;
+    }
+    :root[data-density="comfortable"] {
+      --text-base: 14px;
+      --text-xs: 11px;
+      --text-sm: 12.5px;
+      --text-md: 15px;
+      --text-lg: 17px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-ui);
+      font-size: var(--text-base);
+      line-height: 1.4;
+      color: var(--ink-1);
+      background-color: var(--bg-canvas);
+      background-image: var(--ambient-mesh);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      outline: none;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--border-focus);
+      outline-offset: 1px;
+    }
+    .search-field input:focus-visible,
+    .command-input-wrap input:focus-visible,
+    .palette-input-row input:focus-visible {
+      outline: none;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    svg.ico {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+    }
+    svg.ico-sm { width: 13px; height: 13px; }
+    svg.ico-xs { width: 11px; height: 11px; }
+
+    /* Custom ultra-thin macOS scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: transparent;
+      border-radius: 99px;
+    }
+    *:hover::-webkit-scrollbar-thumb {
+      background: var(--ink-4);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--ink-3);
+    }
+
+    /* ==========================================================================
+       APP SHELL GRID
+       ========================================================================== */
+    .shell {
+      display: grid;
+      grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto var(--statusbar-h);
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ==========================================================================
+       TOP UNIFIED TOOLBAR (Apple HIG Compact Unified Chrome, 44px)
+       ========================================================================== */
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr minmax(260px, 420px) 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 0 12px;
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border-bottom: 1px solid var(--border-hairline);
+      box-shadow: var(--specular-subtle);
+      z-index: 30;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 28px;
+      padding: 0 8px 0 4px;
+      border-radius: var(--radius-md);
+      transition: background var(--dur-fast) var(--ease-micro);
+    }
+    .brand-btn:hover { background: var(--bg-hover); }
+
+    /* Apple App Icon Squircle Style */
+    .brand-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      background: linear-gradient(160deg, #329BFF 0%, #0A74FF 55%, #0055D4 100%);
+      box-shadow: 0 2px 6px rgba(10, 132, 255, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.45);
+    }
+
+    .brand-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--ink-1);
+    }
+
+    .workspace-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-input);
+      border: 0.5px solid var(--border-hairline);
+      font-size: var(--text-xs);
+      color: var(--ink-2);
+    }
+    .workspace-pill .dot-live {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 2px var(--green-soft);
+    }
+
+    /* Unified Spotlight-like Search / Command Bar */
+    .spotlight-trigger {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      height: 28px;
+      padding: 0 8px 0 10px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 0.5px solid var(--border-hairline);
+      color: var(--ink-2);
+      transition: all var(--dur-fast) var(--ease-micro);
+    }
+    .spotlight-trigger:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+      color: var(--ink-1);
+    }
+    .spotlight-trigger span.placeholder {
+      flex: 1;
+      text-align: left;
+      font-size: var(--text-sm);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kbd-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 4px;
+      background: var(--bg-surface);
+      border: 0.5px solid var(--border-hairline);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-3);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* HIG Grouped Toolbar Cluster */
+    .tool-cluster {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      gap: 1px;
+      border-radius: var(--radius-md);
+      background: var(--bg-segmented);
+      border: 0.5px solid var(--border-hairline);
+    }
+
+    .tool-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 24px;
+      min-width: 26px;
+      padding: 0 6px;
+      border-radius: var(--radius-sm);
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      transition: all var(--dur-fast) var(--ease-micro);
+    }
+    .tool-btn:hover {
+      color: var(--ink-1);
+      background: var(--bg-hover);
+    }
+    .tool-btn:active { transform: scale(0.96); }
+    .tool-btn.active {
+      color: var(--ink-1);
+      background: var(--bg-segmented-thumb);
+      box-shadow: var(--shadow-thumb);
+    }
+    .tool-btn .badge-count {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      min-width: 14px;
+      height: 14px;
+      padding: 0 3.5px;
+      border-radius: var(--radius-pill);
+      background: var(--accent);
+      color: #fff;
+      font-size: 9px;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+      line-height: 1;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-md);
+      color: var(--ink-2);
+      transition: all var(--dur-fast) var(--ease-micro);
+    }
+    .icon-btn:hover { color: var(--ink-1); background: var(--bg-hover); }
+    .icon-btn:active { transform: scale(0.95); }
+    .icon-btn.active { color: var(--accent); background: var(--accent-soft); }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 27px;
+      padding: 0 10px;
+      border-radius: var(--radius-md);
+      background: var(--accent);
+      color: #fff;
+      font-size: var(--text-sm);
+      font-weight: 500;
+      box-shadow: 0 1px 3px rgba(10, 132, 255, 0.30), inset 0 0.5px 0 rgba(255, 255, 255, 0.30);
+      transition: all var(--dur-fast) var(--ease-micro);
+      white-space: nowrap;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active { transform: scale(0.97); }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 27px;
+      padding: 0 10px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 0.5px solid var(--border-strong);
+      color: var(--ink-1);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      transition: all var(--dur-fast) var(--ease-micro);
+      white-space: nowrap;
+    }
+    .btn-secondary:hover { background: var(--bg-hover); }
+
+    .win-controls {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      margin-left: 2px;
+      padding-left: 8px;
+      border-left: 1px solid var(--border-hairline);
+    }
+    .win-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-sm);
+      display: grid;
+      place-items: center;
+      color: var(--ink-3);
+      transition: all var(--dur-fast);
+    }
+    .win-btn:hover { color: var(--ink-1); background: var(--bg-hover); }
+    .win-btn.close:hover { color: #fff; background: var(--red); }
+
+    /* ==========================================================================
+       MAIN WORKBENCH BODY
+       ========================================================================== */
+    .workspace-body {
+      display: flex;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    /* ---------------- LEFT SIDEBAR (macOS Translucent Source List) ---------------- */
+    .sidebar {
+      width: var(--sidebar-w);
+      min-width: 196px;
+      max-width: 380px;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(26px) saturate(160%);
+      -webkit-backdrop-filter: blur(26px) saturate(160%);
+      border-right: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+      overflow: hidden;
+      transition: width var(--dur-normal) var(--ease-apple);
+    }
+    .shell.focus-mode .sidebar,
+    .shell.sidebar-hidden .sidebar {
+      display: none;
+    }
+
+    .sidebar-header {
+      padding: 10px 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Apple Segmented Control */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 2px;
+      border-radius: var(--radius-md);
+      background: var(--bg-segmented);
+      border: 0.5px solid var(--border-hairline);
+    }
+    .segmented button {
+      height: 23px;
+      border-radius: var(--radius-sm);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: all var(--dur-fast) var(--ease-micro);
+    }
+    .segmented button:hover { color: var(--ink-1); }
+    .segmented button.active {
+      color: var(--ink-1);
+      background: var(--bg-segmented-thumb);
+      box-shadow: var(--shadow-thumb);
+    }
+
+    .sidebar-search-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .search-field {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 27px;
+      padding: 0 8px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 0.5px solid var(--border-hairline);
+      color: var(--ink-3);
+      transition: all var(--dur-fast);
+    }
+    .search-field:focus-within {
+      background: var(--bg-input-focus);
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 2.5px var(--accent-soft);
+      color: var(--ink-1);
+    }
+    .search-field input {
+      flex: 1;
+      min-width: 0;
+      font-size: var(--text-sm);
+      color: var(--ink-1);
+    }
+    .search-field input::placeholder { color: var(--ink-3); }
+
+    /* Protocol Filter Chips */
+    .filter-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .filter-strip::-webkit-scrollbar { display: none; }
+    .filter-chip {
+      flex-shrink: 0;
+      height: 21px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--ink-2);
+      background: transparent;
+      border: 0.5px solid transparent;
+      transition: all var(--dur-fast);
+    }
+    .filter-chip:hover { color: var(--ink-1); background: var(--bg-hover); }
+    .filter-chip.active {
+      color: var(--accent-ink);
+      background: var(--accent-soft);
+      border-color: rgba(10, 132, 255, 0.22);
+    }
+
+    /* Source List */
+    .source-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 2px 8px 10px;
+    }
+
+    .group-block { margin-bottom: 10px; }
+
+    .group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 6px;
+      font-size: var(--text-xs);
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--ink-3);
+      cursor: pointer;
+      border-radius: var(--radius-xs);
+    }
+    .group-header:hover { color: var(--ink-2); }
+    .group-header-left { display: flex; align-items: center; gap: 4px; }
+    .group-count {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-4);
+    }
+
+    /* Apple Sidebar Rounded Row */
+    .host-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      margin: 1px 0;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: background var(--dur-fast) var(--ease-micro);
+    }
+    .host-row:hover { background: var(--bg-hover); }
+    .host-row.selected {
+      background: var(--accent-soft);
+    }
+    .host-row.selected .host-title { color: var(--accent-ink); font-weight: 600; }
+
+    .proto-badge-ico {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      background: var(--bg-input);
+      border: 0.5px solid var(--border-hairline);
+      color: var(--ink-2);
+    }
+    .proto-badge-ico.ssh { color: var(--accent-ink); background: var(--accent-soft); border-color: transparent; }
+    .proto-badge-ico.vnc { color: var(--purple); background: var(--purple-soft); border-color: transparent; }
+    .proto-badge-ico.rdp { color: var(--teal); background: var(--teal-soft); border-color: transparent; }
+    .proto-badge-ico.local { color: var(--green); background: var(--green-soft); border-color: transparent; }
+    .proto-badge-ico.ftp { color: var(--amber); background: var(--amber-soft); border-color: transparent; }
+
+    .host-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .host-title-line {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .host-title {
+      font-size: var(--text-base);
+      font-weight: 500;
+      color: var(--ink-1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .env-tag {
+      flex-shrink: 0;
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      padding: 0 4.5px;
+      height: 15px;
+      line-height: 15px;
+      border-radius: 4px;
+    }
+    .env-tag.prod { color: var(--red); background: var(--red-soft); }
+    .env-tag.stg { color: var(--amber); background: var(--amber-soft); }
+    .env-tag.dev { color: var(--teal); background: var(--teal-soft); }
+    .env-tag.local { color: var(--green); background: var(--green-soft); }
+
+    .host-sub {
+      font-size: var(--text-xs);
+      color: var(--ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .host-status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .host-status-dot.connected { background: var(--green); box-shadow: 0 0 0 2.5px var(--green-soft); }
+    .host-status-dot.idle { background: var(--ink-4); }
+
+    .host-quick-actions {
+      display: none;
+      align-items: center;
+      gap: 2px;
+    }
+    .host-row:hover .host-quick-actions,
+    .host-row:focus-within .host-quick-actions {
+      display: flex;
+    }
+    .host-row:hover .host-status-dot { display: none; }
+
+    .mini-row-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      display: grid;
+      place-items: center;
+      color: var(--ink-2);
+    }
+    .mini-row-btn:hover { background: var(--bg-active); color: var(--ink-1); }
+
+    /* Sidebar Footer — Quick Tunnel / Key Vault Summary */
+    .sidebar-footer {
+      padding: 8px 10px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .sidebar-footer-btn {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 26px;
+      border-radius: var(--radius-sm);
+      font-size: var(--text-xs);
+      color: var(--ink-2);
+      background: var(--bg-input);
+      border: 0.5px solid var(--border-hairline);
+      transition: all var(--dur-fast);
+    }
+    .sidebar-footer-btn:hover { color: var(--ink-1); background: var(--bg-hover); }
+
+    /* ---------------- RESIZERS (1px Hairline, 7px Hit Target) ---------------- */
+    .resizer-v {
+      position: relative;
+      width: 1px;
+      cursor: col-resize;
+      flex-shrink: 0;
+      background: transparent;
+      z-index: 15;
+    }
+    .resizer-v::after {
+      content: "";
+      position: absolute;
+      inset: 0 -3px;
+    }
+    .resizer-v:hover::before,
+    .resizer-v.dragging::before {
+      content: "";
+      position: absolute;
+      inset: 0 -1px;
+      background: var(--accent);
+      opacity: 0.72;
+    }
+
+    .resizer-h {
+      position: relative;
+      height: 1px;
+      cursor: row-resize;
+      flex-shrink: 0;
+      background: var(--border-hairline);
+      z-index: 15;
+    }
+    .resizer-h::after {
+      content: "";
+      position: absolute;
+      inset: -3px 0;
+    }
+    .resizer-h:hover::before,
+    .resizer-h.dragging::before {
+      content: "";
+      position: absolute;
+      inset: -1px 0;
+      background: var(--accent);
+      opacity: 0.72;
+    }
+    .shell.focus-mode .resizer-v { display: none; }
+
+    /* ==========================================================================
+       CENTER WORKSPACE (Session Tabs + Terminal Well + Dual-Pane File Browser)
+       ========================================================================== */
+    .center-column {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface);
+      overflow: hidden;
+    }
+
+    /* Refined HIG Session Tab Bar */
+    .tabbar {
+      height: var(--tabbar-h);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 8px;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .tabs-scroll {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs-scroll::-webkit-scrollbar { display: none; }
+
+    .session-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 6px 0 9px;
+      border-radius: var(--radius-md);
+      font-size: var(--text-sm);
+      color: var(--ink-2);
+      border: 0.5px solid transparent;
+      transition: all var(--dur-fast) var(--ease-micro);
+      white-space: nowrap;
+      max-width: 210px;
+    }
+    .session-tab:hover {
+      background: var(--bg-hover);
+      color: var(--ink-1);
+    }
+    .session-tab.active {
+      color: var(--ink-1);
+      background: var(--bg-surface-elevated);
+      border-color: var(--border-hairline);
+      box-shadow: var(--shadow-thumb);
+      font-weight: 500;
+    }
+
+    .tab-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .tab-dot.prod { background: var(--green); box-shadow: 0 0 0 2px var(--green-soft); }
+    .tab-dot.stg { background: var(--amber); }
+    .tab-dot.local { background: var(--teal); }
+
+    .tab-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tab-trust {
+      color: var(--green);
+      display: inline-flex;
+      opacity: 0.9;
+    }
+    .tab-close {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      display: grid;
+      place-items: center;
+      color: var(--ink-3);
+      opacity: 0.5;
+      transition: all var(--dur-fast);
+    }
+    .session-tab:hover .tab-close,
+    .session-tab.active .tab-close { opacity: 1; }
+    .tab-close:hover { background: var(--bg-active); color: var(--ink-1); }
+
+    .tabbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .trust-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 23px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--green);
+      background: var(--green-soft);
+      border: 0.5px solid rgba(48, 209, 88, 0.22);
+      transition: all var(--dur-fast);
+    }
+    .trust-pill:hover { filter: brightness(1.1); }
+
+    /* ---------------- TERMINAL REGION ---------------- */
+    .terminal-stage {
+      flex: 1;
+      min-height: 160px;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-well);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Recessed Terminal Canvas */
+    .terminal-viewport {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 16px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.62;
+      color: #E5E9F0;
+      user-select: text;
+      cursor: text;
+    }
+    .terminal-viewport:focus-within,
+    .terminal-stage.focused {
+      box-shadow: inset 0 0 0 1px rgba(10, 132, 255, 0.28);
+    }
+
+    .t-line { white-space: pre-wrap; word-break: break-all; }
+    .t-muted { color: #6E778B; }
+    .t-green { color: #34D399; }
+    .t-blue { color: #60A5FA; }
+    .t-cyan { color: #5AC8FA; }
+    .t-amber { color: #FBBF24; }
+    .t-red { color: #F87171; }
+    .t-purple { color: #C084FC; }
+    .t-bold { font-weight: 600; color: #F8FAFC; }
+
+    .cursor-block {
+      display: inline-block;
+      width: 7.5px;
+      height: 14px;
+      vertical-align: -2px;
+      background: #0A84FF;
+      border-radius: 1.5px;
+      animation: blink 1.1s steps(1) infinite;
+    }
+    @keyframes blink {
+      0%, 55% { opacity: 1; }
+      56%, 100% { opacity: 0.15; }
+    }
+
+    /* Sleek Docked Command Input Bar (HIG Capsule Well) */
+    .command-dock {
+      padding: 6px 12px;
+      background: rgba(18, 20, 26, 0.92);
+      border-top: 1px solid rgba(255, 255, 255, 0.065);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .command-input-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.055);
+      border: 0.5px solid rgba(255, 255, 255, 0.09);
+      transition: all var(--dur-fast);
+    }
+    .command-input-wrap:focus-within {
+      background: rgba(255, 255, 255, 0.085);
+      border-color: rgba(10, 132, 255, 0.7);
+      box-shadow: 0 0 0 2.5px rgba(10, 132, 255, 0.18);
+    }
+    .prompt-glyph {
+      color: #0A84FF;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .command-input-wrap input {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #F3F4F6;
+    }
+    .command-input-wrap input::placeholder { color: rgba(255, 255, 255, 0.34); }
+    .cmd-hint {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.34);
+      white-space: nowrap;
+    }
+
+    /* Compact Terminal Quick Ops Strip */
+    .terminal-footer {
+      height: 27px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(22, 24, 31, 0.96);
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.58);
+      font-size: 10.5px;
+    }
+    .term-meta-left, .term-ops-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .term-state-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: #30D158;
+      font-weight: 500;
+    }
+    .term-state-badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .terminal-footer .env-tag.prod { color: #FF6961; background: rgba(255, 69, 58, 0.22); }
+    .terminal-footer .env-tag.stg { color: #FFB340; background: rgba(255, 159, 10, 0.22); }
+    .terminal-footer .env-tag.dev { color: #64D2FF; background: rgba(100, 210, 255, 0.20); }
+    .terminal-footer .env-tag.local { color: #30D158; background: rgba(48, 209, 88, 0.20); }
+    .term-op-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 5px;
+      color: rgba(255, 255, 255, 0.62);
+      font-size: 10.5px;
+      transition: all var(--dur-fast);
+    }
+    .term-op-chip:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.09);
+    }
+
+    /* ---------------- BOTTOM FILE BROWSER (Finder-Inspired Precision) ---------------- */
+    .files-panel {
+      height: var(--files-h);
+      min-height: 150px;
+      max-height: 60vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .shell.focus-mode .files-panel,
+    .shell.focus-mode .resizer-files,
+    .shell.files-hidden .files-panel,
+    .shell.files-hidden .resizer-files {
+      display: none;
+    }
+
+    .files-toolbar {
+      height: 36px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+    .files-toolbar-left, .files-toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mini-seg {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 7px;
+      background: var(--bg-segmented);
+      border: 0.5px solid var(--border-hairline);
+    }
+    .mini-seg button {
+      height: 21px;
+      padding: 0 8px;
+      border-radius: 5px;
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: all var(--dur-fast);
+    }
+    .mini-seg button.active {
+      color: var(--ink-1);
+      background: var(--bg-segmented-thumb);
+      box-shadow: var(--shadow-thumb);
+    }
+
+    /* Toggle Pill (Follow Terminal) */
+    .follow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 23px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--ink-2);
+      background: var(--bg-input);
+      border: 0.5px solid var(--border-hairline);
+      transition: all var(--dur-fast);
+    }
+    .follow-pill.active {
+      color: var(--accent-ink);
+      background: var(--accent-soft);
+      border-color: rgba(10, 132, 255, 0.25);
+    }
+
+    /* Dual-Pane Split */
+    .files-split {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .files-split.single {
+      grid-template-columns: 1fr;
+    }
+    .files-split.single .file-pane-local {
+      display: none;
+    }
+
+    .file-pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .file-pane-local {
+      border-right: 1px solid var(--border-hairline);
+    }
+
+    /* Finder-style Breadcrumb Path Bar */
+    .path-bar {
+      height: 30px;
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      flex-shrink: 0;
+    }
+    .pane-tag {
+      font-size: 9.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--ink-3);
+      background: var(--bg-input);
+    }
+    .pane-tag.remote { color: var(--accent-ink); background: var(--accent-soft); }
+
+    .breadcrumbs {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      overflow: hidden;
+      font-size: var(--text-sm);
+    }
+    .crumb {
+      padding: 2px 5px;
+      border-radius: 4px;
+      color: var(--ink-2);
+      white-space: nowrap;
+      transition: background var(--dur-fast);
+    }
+    .crumb:hover { background: var(--bg-hover); color: var(--ink-1); }
+    .crumb.current { color: var(--ink-1); font-weight: 500; }
+    .crumb-sep { color: var(--ink-4); font-size: 10px; }
+
+    /* File Table */
+    .file-list-wrap {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .file-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    .file-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      height: 24px;
+      padding: 0 10px;
+      text-align: left;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--ink-3);
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .file-table thead th.col-size,
+    .file-table tbody td.col-size { width: 72px; text-align: right; }
+    .file-table thead th.col-perm,
+    .file-table tbody td.col-perm { width: 96px; }
+    .file-table thead th.col-date,
+    .file-table tbody td.col-date { width: 92px; }
+
+    .file-table tbody tr {
+      height: 27px;
+      cursor: pointer;
+      transition: background 90ms;
+    }
+    .file-table tbody tr:hover { background: var(--bg-hover); }
+    .file-table tbody tr.selected { background: var(--accent-soft); }
+    .file-table tbody tr.selected .f-name { color: var(--accent-ink); font-weight: 500; }
+
+    .file-table tbody td {
+      padding: 0 10px;
+      font-size: var(--text-sm);
+      color: var(--ink-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .f-cell {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .f-name {
+      color: var(--ink-1);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .f-ico { flex-shrink: 0; }
+    .f-ico.folder { color: var(--amber); }
+    .f-ico.code { color: var(--teal); }
+    .f-ico.config { color: var(--purple); }
+    .f-ico.key { color: var(--yellow); }
+    .f-ico.symlink { color: var(--accent-ink); }
+    .f-ico.archive { color: var(--red); }
+
+    /* Transfer Footer Pill */
+    .files-footer {
+      height: 25px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-toolbar);
+      font-size: var(--text-xs);
+      color: var(--ink-3);
+      flex-shrink: 0;
+    }
+    .transfer-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--ink-2);
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .transfer-inline:hover { background: var(--bg-hover); color: var(--ink-1); }
+    .mini-progress {
+      width: 64px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--bg-active);
+      overflow: hidden;
+    }
+    .mini-progress > i {
+      display: block;
+      width: 68%;
+      height: 100%;
+      border-radius: 99px;
+      background: var(--accent);
+    }
+
+    /* ==========================================================================
+       RIGHT INSPECTOR / MONITOR / AI ASSISTANT (Unified Contextual Panel)
+       ========================================================================== */
+    .inspector {
+      width: var(--inspector-w);
+      min-width: 248px;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(26px) saturate(160%);
+      -webkit-backdrop-filter: blur(26px) saturate(160%);
+      border-left: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .shell.focus-mode .inspector,
+    .shell.inspector-hidden .inspector,
+    .shell.inspector-hidden .resizer-inspector {
+      display: none;
+    }
+
+    .inspector-header {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+    .inspector-seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 2px;
+      border-radius: var(--radius-md);
+      background: var(--bg-segmented);
+      border: 0.5px solid var(--border-hairline);
+    }
+    .inspector-seg button {
+      height: 23px;
+      border-radius: var(--radius-sm);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all var(--dur-fast);
+    }
+    .inspector-seg button.active {
+      color: var(--ink-1);
+      background: var(--bg-segmented-thumb);
+      box-shadow: var(--shadow-thumb);
+    }
+
+    .inspector-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Apple System Settings Grouped Inset Card */
+    .hig-group {
+      background: var(--bg-surface);
+      border: 0.5px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--specular-subtle);
+      overflow: hidden;
+    }
+    .hig-group-head {
+      padding: 8px 11px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--text-xs);
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+    .hig-group-pad { padding: 10px 11px; }
+
+    /* Host Identity Mini Header */
+    .host-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 11px;
+    }
+    .host-hero-title {
+      font-size: var(--text-md);
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+    .host-hero-sub {
+      font-size: var(--text-xs);
+      color: var(--ink-3);
+      margin-top: 2px;
+    }
+
+    /* Clean Capsule Metric Bars */
+    .metric-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 8px 11px;
+      border-top: 1px solid var(--border-hairline);
+    }
+    .metric-row:first-child { border-top: none; }
+    .metric-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-size: var(--text-sm);
+    }
+    .metric-label { color: var(--ink-2); font-weight: 500; }
+    .metric-val { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; color: var(--ink-1); }
+    .metric-sub { font-size: var(--text-xs); color: var(--ink-3); font-weight: 400; margin-left: 4px; }
+
+    .gauge-track {
+      height: 5px;
+      border-radius: 99px;
+      background: var(--bg-input);
+      overflow: hidden;
+    }
+    .gauge-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 400ms var(--ease-apple);
+    }
+    .gauge-fill.blue { background: linear-gradient(90deg, #0A84FF, #5AC8FA); }
+    .gauge-fill.green { background: linear-gradient(90deg, #28CD41, #30D158); }
+    .gauge-fill.amber { background: linear-gradient(90deg, #FF9500, #FFB340); }
+    .gauge-fill.purple { background: linear-gradient(90deg, #5E5CE6, #BF5AF2); }
+
+    /* Network Sparkline */
+    .spark-wrap {
+      padding: 4px 11px 10px;
+    }
+    .spark-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: var(--text-xs);
+      color: var(--ink-2);
+      margin-bottom: 6px;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+    /* Key-Value Inset List */
+    .kv-list { display: flex; flex-direction: column; }
+    .kv-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 11px;
+      border-top: 1px solid var(--border-hairline);
+      font-size: var(--text-sm);
+    }
+    .kv-item:first-child { border-top: none; }
+    .kv-k { color: var(--ink-2); }
+    .kv-v { color: var(--ink-1); font-family: var(--font-mono); font-size: var(--text-xs); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* AI Assistant View */
+    .ai-privacy-banner {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: var(--radius-md);
+      background: var(--green-soft);
+      color: var(--green);
+      font-size: var(--text-xs);
+      font-weight: 500;
+    }
+    .context-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .ctx-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      border: 0.5px solid var(--border-hairline);
+      font-size: var(--text-xs);
+      color: var(--ink-2);
+    }
+    .ai-msg {
+      padding: 10px 11px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-surface);
+      border: 0.5px solid var(--border-hairline);
+      font-size: var(--text-sm);
+      line-height: 1.55;
+      color: var(--ink-1);
+    }
+    .ai-msg.user {
+      background: var(--accent-soft);
+      border-color: rgba(10, 132, 255, 0.22);
+      align-self: flex-end;
+    }
+    .proposal-card {
+      margin-top: 8px;
+      padding: 9px 10px;
+      border-radius: var(--radius-md);
+      background: var(--bg-well);
+      border: 0.5px solid var(--border-strong);
+      color: #E5E9F0;
+    }
+    .proposal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #9CA3AF;
+      margin-bottom: 6px;
+    }
+    .proposal-code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #60A5FA;
+      padding: 5px 7px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.04);
+      margin-bottom: 8px;
+      word-break: break-all;
+    }
+    .proposal-actions {
+      display: flex;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+
+    /* ==========================================================================
+       BOTTOM TASK DRAWER (Collapsible Activity Center)
+       ========================================================================== */
+    .task-drawer {
+      height: var(--drawer-h);
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(24px) saturate(160%);
+      border-top: 1px solid var(--border-hairline);
+      overflow: hidden;
+    }
+    .shell:not(.drawer-open) .task-drawer { display: none; }
+
+    .drawer-head {
+      height: 32px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .task-item {
+      display: grid;
+      grid-template-columns: 22px 1.4fr 1.2fr 120px 80px 64px;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 0.5px solid var(--border-hairline);
+      font-size: var(--text-sm);
+    }
+
+    /* ==========================================================================
+       GLOBAL STATUS BAR (24px Calm Anchor)
+       ========================================================================== */
+    .statusbar {
+      height: var(--statusbar-h);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-toolbar);
+      border-top: 1px solid var(--border-hairline);
+      font-size: 10.5px;
+      color: var(--ink-3);
+      z-index: 25;
+    }
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .status-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .status-item.clickable { cursor: pointer; padding: 1px 5px; border-radius: 4px; }
+    .status-item.clickable:hover { background: var(--bg-hover); color: var(--ink-1); }
+
+    /* ==========================================================================
+       APPLE HIG FLOATING MODALS (Spotlight Command Palette & Host-Key Sheet)
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 11vh;
+      background: rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      animation: fadeIn 140ms var(--ease-apple);
+    }
+    .modal-backdrop.open { display: flex; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes sheetIn {
+      from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .hig-sheet {
+      width: min(560px, calc(100vw - 32px));
+      border-radius: var(--radius-xl);
+      background: var(--bg-glass);
+      backdrop-filter: blur(36px) saturate(190%);
+      -webkit-backdrop-filter: blur(36px) saturate(190%);
+      box-shadow: var(--shadow-modal);
+      overflow: hidden;
+      animation: sheetIn 180ms var(--ease-apple);
+    }
+
+    /* Spotlight Command Palette */
+    .palette-input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .palette-input-row input {
+      flex: 1;
+      font-size: 15px;
+      color: var(--ink-1);
+    }
+    .palette-input-row input::placeholder { color: var(--ink-3); }
+    .palette-list {
+      max-height: 340px;
+      overflow-y: auto;
+      padding: 6px;
+    }
+    .palette-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      color: var(--ink-1);
+      font-size: var(--text-md);
+    }
+    .palette-item:hover, .palette-item.selected {
+      background: var(--accent);
+      color: #fff;
+    }
+    .palette-item:hover .kbd-chip,
+    .palette-item.selected .kbd-chip {
+      background: rgba(255, 255, 255, 0.20);
+      border-color: transparent;
+      color: #fff;
+    }
+    .palette-item-left { display: flex; align-items: center; gap: 9px; }
+
+    /* Host-Key Security Verification Sheet */
+    .sheet-head {
+      padding: 16px 18px 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .shield-icon-box {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+    .shield-icon-box.danger { background: var(--red-soft); color: var(--red); }
+    .sheet-title { font-size: 15px; font-weight: 600; color: var(--ink-1); }
+    .sheet-desc { font-size: 12px; color: var(--ink-2); margin-top: 3px; line-height: 1.5; }
+    .sheet-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .fp-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 0.5px solid var(--border-hairline);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      word-break: break-all;
+      color: var(--ink-1);
+    }
+    .sheet-footer {
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--border-hairline);
+      background: rgba(0, 0, 0, 0.04);
+    }
+
+    /* Translucent macOS Context Menu */
+    .context-menu {
+      position: fixed;
+      z-index: 200;
+      min-width: 196px;
+      padding: 5px;
+      border-radius: 10px;
+      background: var(--bg-menu);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      box-shadow: var(--shadow-popover);
+      display: none;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .context-menu.open { display: flex; animation: fadeIn 100ms; }
+    .ctx-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 6px;
+      font-size: var(--text-sm);
+      color: var(--ink-1);
+      text-align: left;
+    }
+    .ctx-item:hover { background: var(--accent); color: #fff; }
+    .ctx-item:hover .ctx-key { color: rgba(255, 255, 255, 0.8); }
+    .ctx-item.danger { color: var(--red); }
+    .ctx-item.danger:hover { background: var(--red); color: #fff; }
+    .ctx-key { font-size: 10.5px; color: var(--ink-3); font-family: var(--font-mono); }
+    .ctx-sep { height: 1px; margin: 4px 6px; background: var(--border-hairline); }
+
+    /* Toast Notification (Upper Right HIG Pill) */
+    .toast {
+      position: fixed;
+      top: 54px;
+      right: 16px;
+      z-index: 300;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-glass);
+      backdrop-filter: blur(28px) saturate(180%);
+      box-shadow: var(--shadow-popover);
+      font-size: var(--text-sm);
+      color: var(--ink-1);
+      animation: sheetIn 180ms var(--ease-apple);
+    }
+    .toast.show { display: inline-flex; }
+
+    /* Hidden utility */
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="shell" class="shell">
+    <!-- ==================== UNIFIED HIG TOPBAR (44px) ==================== -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn active" id="btnToggleSidebar" title="切换左侧导航栏 (⌘B)" aria-label="切换左侧导航栏">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        </button>
+        <button class="brand-btn" id="btnBrand" title="FILEX 本地安全运维工作台">
+          <span class="brand-icon">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          </span>
+          <span class="brand-name">FILEX</span>
+        </button>
+        <span class="workspace-pill" title="本地优先工作区 · 无需账号">
+          <span class="dot-live"></span>
+          <span>Production Ops</span>
+        </span>
+      </div>
+
+      <!-- Unified Spotlight Trigger -->
+      <button class="spotlight-trigger" id="btnSpotlight" title="打开命令面板与全局搜索">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span class="placeholder">搜索主机、命令、文件或跳转会话…</span>
+        <kbd class="kbd-chip">⌘K</kbd>
+      </button>
+
+      <!-- Grouped Toolbar Clusters (Replaces 14+ scattered flat icons) -->
+      <div class="topbar-right">
+        <button class="btn-primary" id="btnQuickConnect" title="新建或快速连接">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>新建连接</span>
+        </button>
+
+        <!-- View & Panel Cluster -->
+        <div class="tool-cluster" role="group" aria-label="工作区面板切换">
+          <button class="tool-btn active" id="btnToggleFiles" title="文件管理器 (⌘E)">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button class="tool-btn active" id="btnToggleInspector" title="主机监控与会话详情">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </button>
+          <button class="tool-btn" id="btnToggleAI" title="AI 诊断助手">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+          </button>
+          <button class="tool-btn" id="btnToggleDrawer" title="传输与隧道任务抽屉">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            <span class="badge-count">2</span>
+          </button>
+        </div>
+
+        <!-- Appearance & Focus Cluster -->
+        <div class="tool-cluster" role="group" aria-label="外观与专注模式">
+          <button class="tool-btn" id="btnFocusMode" title="专注模式 · 仅保留终端 (⌘⇧F)">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+          <button class="tool-btn" id="btnTheme" title="切换深色 / 浅色外观">
+            <svg class="ico ico-sm" id="themeIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          </button>
+          <button class="tool-btn" id="btnDensity" title="切换字号密度（紧凑 / 标准 / 舒适）">
+            <span style="font-size: 11px; font-weight: 600;">Aa</span>
+          </button>
+        </div>
+
+        <div class="win-controls" aria-label="窗口控制">
+          <button class="win-btn" title="最小化"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+          <button class="win-btn" title="最大化"><svg class="ico ico-xs" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg></button>
+          <button class="win-btn close" title="关闭"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== MAIN WORKBENCH BODY ==================== -->
+    <main class="workspace-body">
+      <!-- LEFT SIDEBAR: Translucent Source List -->
+      <aside class="sidebar" id="sidebar" aria-label="连接与导航">
+        <div class="sidebar-header">
+          <div class="segmented" id="navSegmented" role="tablist">
+            <button class="active" data-nav="connections" role="tab">连接</button>
+            <button data-nav="recent" role="tab">最近</button>
+            <button data-nav="tunnels" role="tab">隧道</button>
+            <button data-nav="snippets" role="tab">片段</button>
+          </div>
+          <div class="sidebar-search-row">
+            <label class="search-field">
+              <svg class="ico ico-xs" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="hostSearch" placeholder="筛选连接、IP 或标签…" />
+            </label>
+          </div>
+          <div class="filter-strip" id="protoFilter">
+            <button class="filter-chip active" data-proto="all">全部</button>
+            <button class="filter-chip" data-proto="ssh">SSH</button>
+            <button class="filter-chip" data-proto="vnc">VNC</button>
+            <button class="filter-chip" data-proto="rdp">RDP</button>
+            <button class="filter-chip" data-proto="ftp">FTPS</button>
+            <button class="filter-chip" data-proto="local">本地</button>
+          </div>
+        </div>
+
+        <div class="source-list" id="sourceList">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+        <div class="sidebar-footer">
+          <button class="sidebar-footer-btn" id="btnSecuritySheet" title="查看主机指纹与密钥库">
+            <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>主机信任验证</span>
+          </button>
+          <button class="sidebar-footer-btn" id="btnImportSsh" title="导入 ~/.ssh/config">
+            <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>SSH Config</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="resizer-v" id="resizerSidebar" role="separator" aria-orientation="vertical"></div>
+
+      <!-- CENTER COLUMN: Session Tabs + Terminal + Dual-Pane File Browser -->
+      <section class="center-column">
+        <!-- Session Tab Bar -->
+        <div class="tabbar">
+          <div class="tabs-scroll" id="sessionTabs" role="tablist">
+            <!-- Populated by JS -->
+          </div>
+          <div class="tabbar-actions">
+            <button class="trust-pill" id="btnTrustBadge" title="严格主机指纹已验证 (点击预览安全校验弹窗)">
+              <svg class="ico ico-xs" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span>Ed25519 已验证</span>
+            </button>
+            <button class="icon-btn" id="btnSplitTerm" title="分屏终端">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+            </button>
+            <button class="icon-btn" id="btnReconnect" title="重新连接当前会话">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Terminal Stage -->
+        <div class="terminal-stage focused" id="terminalStage">
+          <div class="terminal-viewport" id="terminalViewport" tabindex="0">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Sleek Command Input Bar -->
+          <div class="command-dock">
+            <div class="command-input-wrap">
+              <span class="prompt-glyph">❯</span>
+              <input
+                type="text"
+                id="cmdInput"
+                placeholder="输入命令发送至活跃终端（试试 ls、uptime、df -h、clear）…"
+                autocomplete="off"
+              />
+              <span class="cmd-hint">↵ 发送 · ⇧↵ 换行 · Alt×2 历史</span>
+            </div>
+          </div>
+
+          <!-- Compact Terminal Status & Quick Ops Strip -->
+          <div class="terminal-footer">
+            <div class="term-meta-left">
+              <span class="term-state-badge" id="termStateLabel">输入已激活</span>
+              <span class="env-tag prod" id="termEnvTag">生产</span>
+              <span class="mono" style="opacity:.45">|</span>
+              <span class="mono">UTF-8</span>
+              <span style="opacity:.45">·</span>
+              <span class="mono">134 × 26</span>
+              <span style="opacity:.45">·</span>
+              <span class="mono" id="termLatency">18 ms</span>
+            </div>
+            <div class="term-ops-right">
+              <button class="term-op-chip" data-op="history">历史</button>
+              <button class="term-op-chip" data-op="processes">进程</button>
+              <button class="term-op-chip" data-op="network">网络</button>
+              <button class="term-op-chip" data-op="docker">Docker</button>
+              <button class="term-op-chip" data-op="tunnel">转发 (1)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="resizer-h resizer-files" id="resizerFiles" role="separator" aria-orientation="horizontal"></div>
+
+        <!-- Bottom Dual-Pane File Browser (Finder-inspired) -->
+        <section class="files-panel" id="filesPanel" aria-label="文件管理器">
+          <div class="files-toolbar">
+            <div class="files-toolbar-left">
+              <div class="mini-seg" id="filesTabSeg">
+                <button class="active" data-ftab="files">文件</button>
+                <button data-ftab="commands">快捷命令</button>
+              </div>
+              <div class="mini-seg" id="paneModeSeg">
+                <button class="active" data-pmode="dual">双栏对照</button>
+                <button data-pmode="single">仅远程</button>
+              </div>
+              <button class="follow-pill active" id="btnFollowCwd" title="自动跟随终端工作目录 (OSC 7)">
+                <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                <span>跟随终端</span>
+              </button>
+            </div>
+            <div class="files-toolbar-right">
+              <button class="btn-secondary" style="height:23px; font-size:11px; padding:0 8px;" id="btnUploadDemo">
+                <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>上传</span>
+              </button>
+              <button class="icon-btn" style="width:24px;height:24px" title="新建文件夹" id="btnNewFolder">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+              </button>
+              <button class="icon-btn" style="width:24px;height:24px" title="刷新目录" id="btnRefreshFiles">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="files-split" id="filesSplit">
+            <!-- Local Pane -->
+            <div class="file-pane file-pane-local">
+              <div class="path-bar">
+                <span class="pane-tag">本地</span>
+                <div class="breadcrumbs mono">
+                  <button class="crumb">D:</button><span class="crumb-sep">›</span>
+                  <button class="crumb">projects</button><span class="crumb-sep">›</span>
+                  <button class="crumb current">filex-release</button>
+                </div>
+              </div>
+              <div class="file-list-wrap">
+                <table class="file-table">
+                  <thead>
+                    <tr>
+                      <th>名称</th>
+                      <th class="col-size">大小</th>
+                      <th class="col-date">修改时间</th>
+                    </tr>
+                  </thead>
+                  <tbody id="localFilesBody">
+                    <!-- Populated by JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Remote Pane -->
+            <div class="file-pane file-pane-remote">
+              <div class="path-bar">
+                <span class="pane-tag remote">远程 SFTP</span>
+                <div class="breadcrumbs mono" id="remoteBreadcrumbs">
+                  <button class="crumb">/</button><span class="crumb-sep">›</span>
+                  <button class="crumb">srv</button><span class="crumb-sep">›</span>
+                  <button class="crumb">filex-api</button><span class="crumb-sep">›</span>
+                  <button class="crumb current">current</button>
+                </div>
+              </div>
+              <div class="file-list-wrap">
+                <table class="file-table">
+                  <thead>
+                    <tr>
+                      <th>名称</th>
+                      <th class="col-size">大小</th>
+                      <th class="col-perm">权限</th>
+                      <th class="col-date">修改时间</th>
+                    </tr>
+                  </thead>
+                  <tbody id="remoteFilesBody">
+                    <!-- Populated by JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div id="quickCmdGrid" class="hidden" style="flex:1; padding:12px; display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px; align-content:start; overflow-y:auto;">
+            <div class="hig-group" style="padding:10px 12px; cursor:pointer;" onclick="document.querySelector('#cmdInput').value='systemctl status filex-api --no-pager'; document.querySelector('#cmdInput').focus(); showToast('已填入服务状态排查命令');">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <span style="font-weight:600; font-size:12px;">检查服务运行状态</span>
+                <span class="env-tag local">只读</span>
+              </div>
+              <div class="mono" style="font-size:11px; color:var(--ink-3);">systemctl status filex-api</div>
+            </div>
+            <div class="hig-group" style="padding:10px 12px; cursor:pointer;" onclick="document.querySelector('#cmdInput').value='df -h'; document.querySelector('#cmdInput').focus(); showToast('已填入磁盘占用命令');">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <span style="font-weight:600; font-size:12px;">查看磁盘挂载占用</span>
+                <span class="env-tag local">只读</span>
+              </div>
+              <div class="mono" style="font-size:11px; color:var(--ink-3);">df -h</div>
+            </div>
+            <div class="hig-group" style="padding:10px 12px; cursor:pointer;" onclick="document.querySelector('#cmdInput').value='uptime'; document.querySelector('#cmdInput').focus(); showToast('已填入负载查看命令');">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <span style="font-weight:600; font-size:12px;">系统负载与运行时间</span>
+                <span class="env-tag local">只读</span>
+              </div>
+              <div class="mono" style="font-size:11px; color:var(--ink-3);">uptime</div>
+            </div>
+          </div>
+
+          <div class="files-footer">
+            <span>右键文件可预览、外部编辑或修改 chmod 权限 · 支持拖拽与 ⌘C/⌘V 上传</span>
+            <div class="transfer-inline" id="btnOpenDrawerInline" title="展开传输任务队列">
+              <span style="color:var(--accent-ink); font-weight:500;">正在上传 release-v2.4.tar.gz</span>
+              <span class="mini-progress"><i></i></span>
+              <span class="mono">68% · 24.8 MB/s</span>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <div class="resizer-v resizer-inspector" id="resizerInspector" role="separator" aria-orientation="vertical"></div>
+
+      <!-- RIGHT CONTEXTUAL INSPECTOR: Monitor / Session / AI Assistant -->
+      <aside class="inspector" id="inspector" aria-label="监控、详情与 AI 助手">
+        <div class="inspector-header">
+          <div class="inspector-seg" id="inspectorSeg" role="tablist">
+            <button class="active" data-itab="monitor" role="tab">主机监控</button>
+            <button data-itab="session" role="tab">会话安全</button>
+            <button data-itab="ai" role="tab">AI 助手</button>
+          </div>
+        </div>
+
+        <!-- TAB 1: MONITOR -->
+        <div class="inspector-body" id="itabMonitor">
+          <div class="hig-group">
+            <div class="host-hero">
+              <div>
+                <div class="host-hero-title" id="monHostName">prod-api-01</div>
+                <div class="host-hero-sub mono" id="monHostEndpoint">ubuntu@10.24.8.12:22</div>
+              </div>
+              <span class="env-tag prod" id="monEnvTag">PROD</span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-item"><span class="kv-k">系统</span><span class="kv-v">Ubuntu 24.04.1 LTS</span></div>
+              <div class="kv-item"><span class="kv-k">运行时间</span><span class="kv-v" id="monUptime">42 天 11 小时</span></div>
+              <div class="kv-item"><span class="kv-k">负载 (1/5/15)</span><span class="kv-v" id="monLoad">0.84 · 0.92 · 0.78</span></div>
+            </div>
+          </div>
+
+          <!-- Resource Gauges -->
+          <div class="hig-group">
+            <div class="metric-row">
+              <div class="metric-top">
+                <span class="metric-label">CPU 使用率</span>
+                <span class="metric-val" id="monCpuVal">24.6%<span class="metric-sub">8 vCPU</span></span>
+              </div>
+              <div class="gauge-track"><div class="gauge-fill blue" id="monCpuBar" style="width:24.6%"></div></div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-top">
+                <span class="metric-label">内存</span>
+                <span class="metric-val" id="monMemVal">6.4 GB<span class="metric-sub">/ 16 GB</span></span>
+              </div>
+              <div class="gauge-track"><div class="gauge-fill purple" id="monMemBar" style="width:40%"></div></div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-top">
+                <span class="metric-label">Swap 交换分区</span>
+                <span class="metric-val">0.3 GB<span class="metric-sub">/ 4 GB</span></span>
+              </div>
+              <div class="gauge-track"><div class="gauge-fill green" style="width:7.5%"></div></div>
+            </div>
+          </div>
+
+          <!-- Network Sparkline -->
+          <div class="hig-group">
+            <div class="hig-group-head">
+              <span>网络吞吐</span>
+              <span class="mono" style="color:var(--green); font-weight:500;">实时</span>
+            </div>
+            <div class="spark-wrap">
+              <div class="spark-legend mono">
+                <span class="legend-item"><i class="legend-dot" style="background:#0A84FF"></i>RX 18.4 MiB/s</span>
+                <span class="legend-item"><i class="legend-dot" style="background:#30D158"></i>TX 6.2 MiB/s</span>
+              </div>
+              <svg viewBox="0 0 240 56" width="100%" height="56" preserveAspectRatio="none" style="display:block;">
+                <defs>
+                  <linearGradient id="rxGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#0A84FF" stop-opacity="0.28"/>
+                    <stop offset="100%" stop-color="#0A84FF" stop-opacity="0"/>
+                  </linearGradient>
+                  <linearGradient id="txGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#30D158" stop-opacity="0.22"/>
+                    <stop offset="100%" stop-color="#30D158" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <path d="M0,44 C20,38 35,28 55,31 C75,34 90,14 115,18 C140,22 155,10 180,15 C205,20 220,13 240,11 L240,56 L0,56 Z" fill="url(#rxGrad)"/>
+                <path d="M0,44 C20,38 35,28 55,31 C75,34 90,14 115,18 C140,22 155,10 180,15 C205,20 220,13 240,11" fill="none" stroke="#0A84FF" stroke-width="1.6"/>
+                <path d="M0,50 C25,47 45,42 70,45 C95,48 115,34 140,38 C165,42 190,32 215,35 C228,37 235,33 240,31 L240,56 L0,56 Z" fill="url(#txGrad)"/>
+                <path d="M0,50 C25,47 45,42 70,45 C95,48 115,34 140,38 C165,42 190,32 215,35 C228,37 235,33 240,31" fill="none" stroke="#30D158" stroke-width="1.4"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Disk Mounts -->
+          <div class="hig-group">
+            <div class="hig-group-head"><span>磁盘挂载</span><span class="mono">2 卷</span></div>
+            <div class="metric-row">
+              <div class="metric-top"><span class="metric-label mono">/</span><span class="metric-val">48%<span class="metric-sub">96 / 200 GB</span></span></div>
+              <div class="gauge-track"><div class="gauge-fill blue" style="width:48%"></div></div>
+            </div>
+            <div class="metric-row">
+              <div class="metric-top"><span class="metric-label mono">/var/lib/docker</span><span class="metric-val">74%<span class="metric-sub">296 / 400 GB</span></span></div>
+              <div class="gauge-track"><div class="gauge-fill amber" style="width:74%"></div></div>
+            </div>
+          </div>
+
+          <!-- Top Processes -->
+          <div class="hig-group">
+            <div class="hig-group-head"><span>活跃进程 (Top)</span><span style="color:var(--ink-3)">按内存</span></div>
+            <div class="kv-list">
+              <div class="kv-item"><span class="kv-k mono">postgres: writer</span><span class="kv-v">2.41 GB</span></div>
+              <div class="kv-item"><span class="kv-k mono">node /srv/api</span><span class="kv-v">1.18 GB</span></div>
+              <div class="kv-item"><span class="kv-k mono">redis-server</span><span class="kv-v">642 MB</span></div>
+              <div class="kv-item"><span class="kv-k mono">nginx: worker</span><span class="kv-v">124 MB</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: SESSION & SECURITY -->
+        <div class="inspector-body hidden" id="itabSession">
+          <div class="hig-group">
+            <div class="hig-group-head">
+              <span>主机身份与指纹</span>
+              <span style="color:var(--green)">严格校验</span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-item"><span class="kv-k">算法</span><span class="kv-v">ssh-ed25519</span></div>
+              <div class="kv-item"><span class="kv-k">SHA-256</span><span class="kv-v">k9X4m...pQ82L</span></div>
+              <div class="kv-item"><span class="kv-k">跳板链路</span><span class="kv-v">bastion-hk → prod</span></div>
+              <div class="kv-item"><span class="kv-k">密钥交换</span><span class="kv-v">curve25519-sha256</span></div>
+              <div class="kv-item"><span class="kv-k">认证方式</span><span class="kv-v">SSH Agent (无明文)</span></div>
+            </div>
+            <div class="hig-group-pad" style="border-top:1px solid var(--border-hairline); display:flex; gap:6px;">
+              <button class="btn-secondary" style="flex:1; justify-content:center; font-size:11px;" id="btnDemoHostKeyNew">首次信任弹窗</button>
+              <button class="btn-secondary" style="flex:1; justify-content:center; font-size:11px; color:var(--red);" id="btnDemoHostKeyChanged">密钥变更告警</button>
+            </div>
+          </div>
+
+          <div class="hig-group">
+            <div class="hig-group-head"><span>通道状态</span><span style="color:var(--green)">全部健康</span></div>
+            <div class="kv-list">
+              <div class="kv-item"><span class="kv-k">PTY 终端</span><span class="kv-v" style="color:var(--green)">已连接</span></div>
+              <div class="kv-item"><span class="kv-k">SFTP v3</span><span class="kv-v" style="color:var(--green)">已就绪</span></div>
+              <div class="kv-item"><span class="kv-k">只读监控</span><span class="kv-v" style="color:var(--green)">轮询 3s</span></div>
+              <div class="kv-item"><span class="kv-k">端口转发</span><span class="kv-v" style="color:var(--accent-ink)">1 条监听中</span></div>
+            </div>
+          </div>
+
+          <div class="hig-group">
+            <div class="hig-group-head"><span>连接事件时间线 (脱敏)</span></div>
+            <div class="kv-list">
+              <div class="kv-item"><span class="kv-k">10:01:12 信任校验通过</span><span class="kv-v">14ms</span></div>
+              <div class="kv-item"><span class="kv-k">10:01:12 SSH Agent 签名</span><span class="kv-v">29ms</span></div>
+              <div class="kv-item"><span class="kv-k">10:01:13 SFTP 子系统就绪</span><span class="kv-v">18ms</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: AI ASSISTANT -->
+        <div class="inspector-body hidden" id="itabAi">
+          <div class="ai-privacy-banner">
+            <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>本地会话 · 凭据与密钥永不发送至模型</span>
+          </div>
+          <div class="context-chips">
+            <span class="ctx-chip">主机: prod-api-01</span>
+            <span class="ctx-chip">已附带: 最近监控指标</span>
+          </div>
+
+          <div class="ai-msg user">/var/lib/docker 占用到 74% 了，帮我排查下大镜像和悬空卷，先不要删除。</div>
+
+          <div class="ai-msg">
+            已结合 <span class="mono">prod-api-01</span> 的磁盘监控生成<strong>只读排查建议</strong>。以下指令不会修改任何远程状态：
+            <div class="proposal-card">
+              <div class="proposal-head">
+                <span>操作建议 · prod-api-01</span>
+                <span style="color:#30D158; font-weight:600;">只读 · 低风险</span>
+              </div>
+              <div class="proposal-code">docker system df -v && du -sh /var/lib/docker/overlay2/* | sort -hr | head -n 8</div>
+              <div class="proposal-actions">
+                <button class="btn-secondary" style="height:24px; font-size:11px; color:#E5E9F0; border-color:rgba(255,255,255,0.14);" id="btnAiInsert">插入命令栏</button>
+                <button class="btn-primary" style="height:24px; font-size:11px;" id="btnAiRun">确认执行</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ==================== COLLAPSIBLE TASK DRAWER ==================== -->
+    <section class="task-drawer" id="taskDrawer" aria-label="任务活动中心">
+      <div class="drawer-head">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div class="mini-seg">
+            <button class="active">传输队列 (1)</button>
+            <button>端口转发 (1)</button>
+            <button>诊断事件</button>
+          </div>
+        </div>
+        <button class="icon-btn" style="width:22px;height:22px;" id="btnCloseDrawer" title="收起任务抽屉">
+          <svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="drawer-body">
+        <div class="task-item">
+          <svg class="ico ico-sm" style="color:var(--accent)" viewBox="0 0 24 24"><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+          <span class="mono" style="overflow:hidden;text-overflow:ellipsis;">release-v2.4.tar.gz</span>
+          <span class="mono" style="color:var(--ink-3); font-size:11px;">→ /srv/filex-api/releases/</span>
+          <div class="gauge-track"><div class="gauge-fill blue" style="width:68%"></div></div>
+          <span class="mono" style="font-size:11px; color:var(--ink-2)">24.8 MB/s</span>
+          <button class="btn-secondary" style="height:22px; font-size:10.5px; padding:0 8px;">暂停</button>
+        </div>
+        <div class="task-item">
+          <svg class="ico ico-sm" style="color:var(--green)" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+          <span class="mono">Local Forward · PostgreSQL</span>
+          <span class="mono" style="color:var(--ink-3); font-size:11px;">127.0.0.1:15432 → 10.24.8.12:5432</span>
+          <span style="color:var(--green); font-size:11px; font-weight:500;">监听中</span>
+          <span class="mono" style="font-size:11px; color:var(--ink-3)">3 连接</span>
+          <button class="btn-secondary" style="height:22px; font-size:10.5px; padding:0 8px;">停止</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GLOBAL STATUS BAR (24px) ==================== -->
+    <footer class="statusbar">
+      <div class="status-group">
+        <span class="status-item"><i style="width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;"></i>本地优先存储</span>
+        <span class="status-item">凭据由系统钥匙串托管</span>
+        <span class="status-item clickable" id="statusDensity">字号: 紧凑 (12px)</span>
+      </div>
+      <div class="status-group">
+        <span class="status-item mono" id="statusEndpoint">ubuntu@10.24.8.12:22</span>
+        <span class="status-item">Tauri Desktop Runtime</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== SPOTLIGHT COMMAND PALETTE (⌘K) ==================== -->
+  <div class="modal-backdrop" id="paletteModal" role="dialog" aria-modal="true" aria-label="命令面板">
+    <div class="hig-sheet">
+      <div class="palette-input-row">
+        <svg class="ico" style="color:var(--ink-3)" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="paletteInput" placeholder="输入命令、主机名称或快捷操作…" autocomplete="off" />
+        <kbd class="kbd-chip">ESC</kbd>
+      </div>
+      <div class="palette-list" id="paletteList">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== HOST-KEY SECURITY SHEET ==================== -->
+  <div class="modal-backdrop" id="hostKeyModal" role="dialog" aria-modal="true" aria-label="主机指纹验证">
+    <div class="hig-sheet" style="width:min(490px, calc(100vw - 32px));">
+      <div class="sheet-head">
+        <div class="shield-icon-box" id="hkIconBox">
+          <svg class="ico" style="width:20px;height:20px" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        </div>
+        <div>
+          <div class="sheet-title" id="hkTitle">验证首次连接的主机身份</div>
+          <div class="sheet-desc" id="hkDesc">FILEX 不会静默接受未知或变更的主机公钥。请核对以下 SHA-256 指纹后再继续认证。</div>
+        </div>
+      </div>
+      <div class="sheet-body">
+        <div class="hig-group">
+          <div class="kv-list">
+            <div class="kv-item"><span class="kv-k">目标端点</span><span class="kv-v">prod-api-01 (10.24.8.12:22)</span></div>
+            <div class="kv-item"><span class="kv-k">跳板链路</span><span class="kv-v">hk-bastion → 10.24.8.12</span></div>
+            <div class="kv-item"><span class="kv-k">密钥算法</span><span class="kv-v">ssh-ed25519</span></div>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11px; color:var(--ink-2); margin-bottom:4px; font-weight:500;">当前主机提供的 SHA-256 指纹</div>
+          <div class="fp-box">SHA256:k9X4mV7n2Rt8YpQ3sL1wE6cB5hJ0aF4dU9vG2zK82L</div>
+        </div>
+        <div id="hkChangedCompare" class="hidden">
+          <div style="font-size:11px; color:var(--red); margin-bottom:4px; font-weight:600;">此前已信任的指纹（不匹配 · 存在中间人攻击风险）</div>
+          <div class="fp-box" style="border-color:var(--red); color:var(--red);">SHA256:a1B2c3D4e5F6g7H8i9J0kLmNoPqRsTuVwXyZ098765</div>
+        </div>
+        <label style="display:flex; align-items:center; gap:7px; font-size:12px; color:var(--ink-2); cursor:pointer;">
+          <input type="checkbox" id="hkConfirmCheck" checked style="accent-color:var(--accent);" />
+          <span id="hkCheckLabel">我已核对指纹，信任并保存至本地信任账本</span>
+        </label>
+      </div>
+      <div class="sheet-footer">
+        <button class="btn-secondary" id="hkToggleMode" style="font-size:11px;">切换: 变更阻断演示</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-secondary" id="hkCancel">取消</button>
+          <button class="btn-primary" id="hkAccept">信任并连接</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MACOS TRANSLUCENT FILE CONTEXT MENU ==================== -->
+  <div class="context-menu" id="fileContextMenu" role="menu">
+    <button class="ctx-item" data-act="preview"><span>内置编辑器打开</span><span class="ctx-key">↵</span></button>
+    <button class="ctx-item" data-act="download"><span>下载到本地目录</span><span class="ctx-key">⌘D</span></button>
+    <button class="ctx-item" data-act="copypath"><span>复制完整路径</span><span class="ctx-key">⌘⇧C</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-item" data-act="chmod"><span>修改权限 (chmod)…</span><span class="ctx-key">0644</span></button>
+    <button class="ctx-item" data-act="rename"><span>重命名…</span><span class="ctx-key">F2</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-item danger" data-act="delete"><span>删除选中项…</span><span class="ctx-key">⌫</span></button>
+  </div>
+
+  <!-- ==================== TOAST ==================== -->
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <svg class="ico ico-sm" style="color:var(--green)" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+    <span id="toastText">已复制路径</span>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       INTERACTIVE PROTOTYPE STATE & REALISTIC FILEX DATA
+       ========================================================================== */
+    const HOSTS = [
+      {
+        id: 'prod-api-01',
+        name: 'prod-api-01',
+        group: '生产环境',
+        env: 'prod',
+        envLabel: 'PROD',
+        proto: 'ssh',
+        endpoint: 'ubuntu@10.24.8.12:22',
+        connected: true,
+        latency: '18 ms',
+        cpu: 24.6,
+        mem: '6.4 GB',
+        memPct: 40,
+        uptime: '42 天 11 小时',
+        load: '0.84 · 0.92 · 0.78',
+        cwd: ['/', 'srv', 'filex-api', 'current'],
+        terminal: [
+          `<span class="t-muted">FILEX Secure SSH · Verified Ed25519 · Jump via hk-bastion (18ms)</span>`,
+          `<span class="t-muted">Last login: Wed Dec  9 09:42:18 2026 from 10.24.0.4</span>`,
+          ``,
+          `<span class="t-green">ubuntu@prod-api-01</span>:<span class="t-blue">/srv/filex-api/current</span>$ systemctl status filex-api --no-pager`,
+          `<span class="t-green">●</span> <span class="t-bold">filex-api.service</span> - FILEX Edge Telemetry Gateway`,
+          `     Loaded: loaded (/etc/systemd/system/filex-api.service; enabled)`,
+          `     Active: <span class="t-green">active (running)</span> since Tue 2026-10-28 22:14:03 UTC; 1 month 11 days ago`,
+          `   Main PID: 18492 (node) · Memory: <span class="t-cyan">1.18G</span> · CPU: 4h 18min`,
+          ``,
+          `<span class="t-green">ubuntu@prod-api-01</span>:<span class="t-blue">/srv/filex-api/current</span>$ ls -la`,
+          `<span class="t-muted">drwxr-xr-x 6 ubuntu ubuntu  4096 Dec  9 09:58</span> <span class="t-blue">.</span>`,
+          `<span class="t-muted">-rw-r--r-- 1 ubuntu ubuntu  1.8K Dec  9 09:50</span> <span class="t-purple">config.production.yaml</span>`,
+          `<span class="t-muted">-rw------- 1 ubuntu ubuntu  3.2K Nov 21 14:02</span> <span class="t-amber">tls-edge.pem</span>`,
+          `<span class="t-muted">lrwxrwxrwx 1 ubuntu ubuntu    29 Dec  9 09:55</span> <span class="t-cyan">dist -> ../releases/20261209-v2.4</span>`,
+          `<span class="t-green">ubuntu@prod-api-01</span>:<span class="t-blue">/srv/filex-api/current</span>$ <span class="cursor-block"></span>`
+        ]
+      },
+      {
+        id: 'staging-db-02',
+        name: 'staging-db-02',
+        group: '生产环境',
+        env: 'stg',
+        envLabel: 'STG',
+        proto: 'ssh',
+        endpoint: 'ops@10.24.16.44:22',
+        connected: true,
+        latency: '26 ms',
+        cpu: 41.2,
+        mem: '11.2 GB',
+        memPct: 70,
+        uptime: '18 天 4 小时',
+        load: '1.62 · 1.48 · 1.21',
+        cwd: ['/', 'var', 'lib', 'postgresql'],
+        terminal: [
+          `<span class="t-muted">FILEX Secure SSH · Verified Ed25519 · Direct TLS Tunnel (26ms)</span>`,
+          `<span class="t-green">ops@staging-db-02</span>:<span class="t-blue">/var/lib/postgresql</span>$ psql -c "SELECT version();"`,
+          ` <span class="t-bold">PostgreSQL 16.4 (Ubuntu 16.4-1.pgdg24.04+1) on x86_64-pc-linux-gnu</span>`,
+          `<span class="t-muted">(1 row)</span>`,
+          `<span class="t-green">ops@staging-db-02</span>:<span class="t-blue">/var/lib/postgresql</span>$ <span class="cursor-block"></span>`
+        ]
+      },
+      {
+        id: 'hk-bastion',
+        name: 'hk-bastion',
+        group: '生产环境',
+        env: 'prod',
+        envLabel: 'PROD',
+        proto: 'ssh',
+        endpoint: 'jump@47.242.19.88:2222',
+        connected: false,
+        latency: '14 ms',
+        cpu: 8.4,
+        mem: '1.1 GB',
+        memPct: 14,
+        uptime: '129 天 6 小时',
+        load: '0.12 · 0.14 · 0.10',
+        cwd: ['/', 'home', 'jump'],
+        terminal: [
+          `<span class="t-muted">Bastion host session ready · Click Reconnect or press Enter</span>`,
+          `<span class="t-green">jump@hk-bastion</span>:<span class="t-blue">~</span>$ <span class="cursor-block"></span>`
+        ]
+      },
+      {
+        id: 'gpu-render-vnc',
+        name: 'gpu-render-node',
+        group: '测试与桌面',
+        env: 'dev',
+        envLabel: 'DEV',
+        proto: 'vnc',
+        endpoint: 'vnc://10.24.9.101:5901 (VeNCrypt TLS)',
+        connected: false,
+        latency: '11 ms',
+        cpu: 62.0,
+        mem: '22.4 GB',
+        memPct: 68,
+        uptime: '6 天 19 小时',
+        load: '3.20 · 2.88 · 2.50',
+        cwd: ['/', 'workspace', 'models'],
+        terminal: [
+          `<span class="t-purple">[VNC · VeNCrypt TLS X.509 Pinned]</span> Remote desktop channel standby.`,
+          `<span class="t-muted">SSH direct-tcpip relay enabled for 127.0.0.1:5901</span>`
+        ]
+      },
+      {
+        id: 'win-build-rdp',
+        name: 'win-build-agent',
+        group: '测试与桌面',
+        env: 'dev',
+        envLabel: 'DEV',
+        proto: 'rdp',
+        endpoint: 'rdp://builder@10.24.30.15:3389',
+        connected: false,
+        latency: '19 ms',
+        cpu: 18.0,
+        mem: '8.1 GB',
+        memPct: 50,
+        uptime: '9 天 2 小时',
+        load: '0.45 · 0.50 · 0.42',
+        cwd: ['C:', 'Users', 'builder'],
+        terminal: [
+          `<span class="t-cyan">[RDP · NLA/TLS Certificate Verified]</span> Dynamic viewport resize enabled.`
+        ]
+      },
+      {
+        id: 'backup-ftps',
+        name: 'archive-vault-ftps',
+        group: '测试与桌面',
+        env: 'stg',
+        envLabel: 'STG',
+        proto: 'ftp',
+        endpoint: 'ftps://backup@10.24.50.9:21',
+        connected: false,
+        latency: '22 ms',
+        cpu: 11.2,
+        mem: '2.0 GB',
+        memPct: 25,
+        uptime: '88 天 1 小时',
+        load: '0.22 · 0.25 · 0.20',
+        cwd: ['/', 'backups', '2026-12'],
+        terminal: [
+          `<span class="t-amber">[Explicit FTPS · File-only Workspace Mode]</span> TLS 1.3 certificate pinned.`
+        ]
+      },
+      {
+        id: 'local-ps',
+        name: 'Local · PowerShell',
+        group: '本地终端',
+        env: 'local',
+        envLabel: 'LOCAL',
+        proto: 'local',
+        endpoint: 'pwsh.exe · D:\\FILEX',
+        connected: true,
+        latency: '< 1 ms',
+        cpu: 12.1,
+        mem: '14.2 GB',
+        memPct: 44,
+        uptime: '3 天 7 小时',
+        load: 'Local Workstation',
+        cwd: ['D:', 'FILEX'],
+        terminal: [
+          `<span class="t-cyan">PowerShell 7.4 · Local PTY (No remote channel)</span>`,
+          `<span class="t-blue">PS D:\\FILEX></span> pnpm test --run`,
+          `<span class="t-green"> ✓</span> tests/connections.test.ts (14 tests) <span class="t-muted">42ms</span>`,
+          `<span class="t-green"> ✓</span> tests/sessionCapabilities.test.ts (19 tests) <span class="t-muted">31ms</span>`,
+          `<span class="t-blue">PS D:\\FILEX></span> <span class="cursor-block"></span>`
+        ]
+      }
+    ];
+
+    const LOCAL_FILES = [
+      { name: 'dist', kind: 'folder', size: '—', date: '今天 09:52' },
+      { name: 'release-v2.4.tar.gz', kind: 'archive', size: '142.6 MB', date: '今天 09:55' },
+      { name: 'deploy.sh', kind: 'code', size: '3.4 KB', date: '昨天 18:20' },
+      { name: 'config.production.yaml', kind: 'config', size: '1.8 KB', date: '今天 09:48' },
+      { name: 'checksums.sha256', kind: 'code', size: '512 B', date: '今天 09:55' }
+    ];
+
+    const REMOTE_FILES = [
+      { name: 'releases', kind: 'folder', size: '—', perm: '0755 root', date: '今天 09:58' },
+      { name: 'dist → ../releases/v2.4', kind: 'symlink', size: '29 B', perm: '0777 ubuntu', date: '今天 09:55' },
+      { name: 'config.production.yaml', kind: 'config', size: '1.8 KB', perm: '0644 ubuntu', date: '今天 09:50' },
+      { name: 'tls-edge.pem', kind: 'key', size: '3.2 KB', perm: '0600 ubuntu', date: '11月21日' },
+      { name: 'server.mjs', kind: 'code', size: '28.4 KB', perm: '0644 ubuntu', date: '今天 09:54' },
+      { name: 'nginx-upstream.conf', kind: 'config', size: '1.1 KB', perm: '0644 root', date: '12月03日' }
+    ];
+
+    const COMMANDS = [
+      { label: '新建或快速连接主机…', kbd: '⌘N', act: () => showToast('打开统一多协议连接编辑器 (SSH / VNC / RDP / FTPS)') },
+      { label: '切换深色 / 浅色外观 (Apple HIG)', kbd: '⌘⇧T', act: () => toggleTheme() },
+      { label: '切换专注模式（仅保留终端）', kbd: '⌘⇧F', act: () => toggleFocusMode() },
+      { label: '显示 / 隐藏双栏文件管理器', kbd: '⌘E', act: () => toggleFiles() },
+      { label: '打开 AI 诊断助手面板', kbd: '⌘I', act: () => openInspectorTab('ai') },
+      { label: '打开传输与端口转发任务抽屉', kbd: '⌘J', act: () => toggleDrawer() },
+      { label: '预览主机指纹安全验证弹窗', kbd: '⌘⇧K', act: () => openHostKeyModal(false) },
+      { label: '预览主机密钥变更阻断警告', kbd: '', act: () => openHostKeyModal(true) },
+      { label: '切换至会话: staging-db-02', kbd: '', act: () => selectHost('staging-db-02') },
+      { label: '切换至会话: Local · PowerShell', kbd: '', act: () => selectHost('local-ps') }
+    ];
+
+    const state = {
+      activeHostId: 'prod-api-01',
+      openTabs: ['prod-api-01', 'staging-db-02', 'local-ps'],
+      navMode: 'connections',
+      protoFilter: 'all',
+      searchQuery: '',
+      densityIdx: 0,
+      densities: [
+        { key: 'compact', label: '紧凑 (12px)' },
+        { key: 'standard', label: '标准 (13px)' },
+        { key: 'comfortable', label: '舒适 (14px)' }
+      ],
+      hkChanged: false
+    };
+
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => [...document.querySelectorAll(s)];
+
+    /* ---------------- RENDERING ---------------- */
+    function protoIcon(proto) {
+      switch (proto) {
+        case 'ssh': return `<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`;
+        case 'vnc': return `<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`;
+        case 'rdp': return `<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/></svg>`;
+        case 'ftp': return `<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+        default: return `<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 10 10 12 7 14"/></svg>`;
+      }
+    }
+
+    function fileIcon(kind) {
+      switch (kind) {
+        case 'folder': return `<svg class="ico ico-sm f-ico folder" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+        case 'symlink': return `<svg class="ico ico-sm f-ico symlink" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+        case 'key': return `<svg class="ico ico-sm f-ico key" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>`;
+        case 'archive': return `<svg class="ico ico-sm f-ico archive" viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>`;
+        case 'config': return `<svg class="ico ico-sm f-ico config" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+        default: return `<svg class="ico ico-sm f-ico code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`;
+      }
+    }
+
+    function renderSidebar() {
+      const container = $('#sourceList');
+      if (state.navMode === 'tunnels') {
+        container.innerHTML = `
+          <div class="group-block">
+            <div class="group-header"><span class="group-header-left">已保存转发规则</span><span class="group-count">2</span></div>
+            <div class="host-row selected">
+              <div class="proto-badge-ico ssh"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></div>
+              <div class="host-meta">
+                <div class="host-title-line"><span class="host-title">Postgres Local</span><span class="env-tag local">监听中</span></div>
+                <div class="host-sub mono">127.0.0.1:15432 → :5432</div>
+              </div>
+              <span class="host-status-dot connected"></span>
+            </div>
+            <div class="host-row">
+              <div class="proto-badge-ico rdp"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/></svg></div>
+              <div class="host-meta">
+                <div class="host-title-line"><span class="host-title">SOCKS5 Dynamic</span></div>
+                <div class="host-sub mono">127.0.0.1:10808 via hk-bastion</div>
+              </div>
+              <span class="host-status-dot idle"></span>
+            </div>
+          </div>`;
+        return;
+      }
+      if (state.navMode === 'snippets') {
+        container.innerHTML = `
+          <div class="group-block">
+            <div class="group-header"><span class="group-header-left">常用运维片段</span><span class="group-count">3</span></div>
+            ${[
+              { title: '查看前 10 大目录', cmd: 'du -h --max-depth=1 | sort -hr | head -n 10', tag: '只读' },
+              { title: '查看监听端口', cmd: 'ss -tulpn | head -n 20', tag: '只读' },
+              { title: 'Docker 容器资源概览', cmd: 'docker stats --no-stream', tag: '只读' }
+            ].map(s => `
+              <div class="host-row" data-snippet="${s.cmd}">
+                <div class="proto-badge-ico local"><svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
+                <div class="host-meta">
+                  <div class="host-title-line"><span class="host-title">${s.title}</span><span class="env-tag local">${s.tag}</span></div>
+                  <div class="host-sub mono">${s.cmd}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>`;
+        container.querySelectorAll('[data-snippet]').forEach(el => {
+          el.addEventListener('click', () => {
+            $('#cmdInput').value = el.dataset.snippet;
+            $('#cmdInput').focus();
+            showToast('已插入命令栏，按 Enter 确认执行');
+          });
+        });
+        return;
+      }
+
+      const q = state.searchQuery.trim().toLowerCase();
+      const filtered = HOSTS.filter(h => {
+        if (state.navMode === 'recent' && !h.connected) return false;
+        if (state.protoFilter !== 'all' && h.proto !== state.protoFilter) return false;
+        if (q && !(`${h.name} ${h.endpoint} ${h.group} ${h.proto}`).toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const groups = {};
+      for (const h of filtered) {
+        (groups[h.group] ??= []).push(h);
+      }
+
+      container.innerHTML = Object.entries(groups).map(([gName, items]) => `
+        <div class="group-block">
+          <div class="group-header">
+            <span class="group-header-left">
+              <svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+              <span>${gName}</span>
+            </span>
+            <span class="group-count">${items.length}</span>
+          </div>
+          ${items.map(h => `
+            <div class="host-row ${h.id === state.activeHostId ? 'selected' : ''}" data-host="${h.id}" tabindex="0">
+              <div class="proto-badge-ico ${h.proto}">${protoIcon(h.proto)}</div>
+              <div class="host-meta">
+                <div class="host-title-line">
+                  <span class="host-title">${h.name}</span>
+                  <span class="env-tag ${h.env}">${h.envLabel}</span>
+                </div>
+                <div class="host-sub mono">${h.endpoint}</div>
+              </div>
+              <span class="host-status-dot ${h.connected ? 'connected' : 'idle'}"></span>
+              <div class="host-quick-actions">
+                <button class="mini-row-btn" title="编辑配置" onclick="event.stopPropagation(); showToast('编辑配置: ${h.name}')">
+                  <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `).join('') || `<div style="text-align:center; padding:32px 12px; color:var(--ink-3); font-size:12px;">无匹配的连接配置</div>`;
+
+      container.querySelectorAll('.host-row[data-host]').forEach(el => {
+        el.addEventListener('click', () => selectHost(el.dataset.host));
+      });
+    }
+
+    function renderTabs() {
+      const tabsEl = $('#sessionTabs');
+      tabsEl.innerHTML = state.openTabs.map(id => {
+        const h = HOSTS.find(x => x.id === id);
+        if (!h) return '';
+        const active = id === state.activeHostId;
+        return `
+          <div class="session-tab ${active ? 'active' : ''}" data-tab="${id}" role="tab" aria-selected="${active}">
+            <span class="tab-dot ${h.env}"></span>
+            <span class="tab-title">${h.name}</span>
+            ${h.proto !== 'local' ? `<span class="tab-trust" title="已验证主机指纹"><svg class="ico ico-xs" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>` : ''}
+            <button class="tab-close" data-close="${id}" title="关闭标签页">
+              <svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        `;
+      }).join('') + `
+        <button class="icon-btn" style="width:24px;height:24px;" id="btnNewTab" title="新建标签会话">
+          <svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>`;
+
+      tabsEl.querySelectorAll('.session-tab').forEach(el => {
+        el.addEventListener('click', () => selectHost(el.dataset.tab));
+      });
+      tabsEl.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const cid = btn.dataset.close;
+          if (state.openTabs.length <= 1) return showToast('至少保留一个活跃会话标签');
+          state.openTabs = state.openTabs.filter(t => t !== cid);
+          if (state.activeHostId === cid) state.activeHostId = state.openTabs[0];
+          renderAll();
+        });
+      });
+      $('#btnNewTab')?.addEventListener('click', () => openPalette());
+    }
+
+    function renderActiveHost() {
+      const h = HOSTS.find(x => x.id === state.activeHostId) || HOSTS[0];
+      const vp = $('#terminalViewport');
+      vp.innerHTML = h.terminal.map(line => `<div class="t-line">${line || '&nbsp;'}</div>`).join('');
+      vp.scrollTop = vp.scrollHeight;
+
+      $('#termEnvTag').className = `env-tag ${h.env}`;
+      $('#termEnvTag').textContent = h.env === 'prod' ? '生产' : h.env === 'stg' ? '预发' : h.env === 'local' ? '本地' : '开发';
+      $('#termLatency').textContent = h.latency;
+      $('#statusEndpoint').textContent = h.endpoint;
+
+      // Monitor sync
+      $('#monHostName').textContent = h.name;
+      $('#monHostEndpoint').textContent = h.endpoint;
+      $('#monEnvTag').className = `env-tag ${h.env}`;
+      $('#monEnvTag').textContent = h.envLabel;
+      $('#monUptime').textContent = h.uptime;
+      $('#monLoad').textContent = h.load;
+      $('#monCpuVal').innerHTML = `${h.cpu}%<span class="metric-sub">8 vCPU</span>`;
+      $('#monCpuBar').style.width = `${h.cpu}%`;
+      $('#monMemVal').innerHTML = `${h.mem}<span class="metric-sub">/ 16 GB</span>`;
+      $('#monMemBar').style.width = `${h.memPct}%`;
+
+      // Remote breadcrumbs
+      $('#remoteBreadcrumbs').innerHTML = h.cwd.map((seg, i) => `
+        ${i > 0 ? '<span class="crumb-sep">›</span>' : ''}
+        <button class="crumb ${i === h.cwd.length - 1 ? 'current' : ''}">${seg}</button>
+      `).join('');
+    }
+
+    function renderFiles() {
+      $('#localFilesBody').innerHTML = LOCAL_FILES.map((f, i) => `
+        <tr class="${i === 1 ? 'selected' : ''}">
+          <td><div class="f-cell">${fileIcon(f.kind)}<span class="f-name">${f.name}</span></div></td>
+          <td class="col-size mono">${f.size}</td>
+          <td class="col-date">${f.date}</td>
+        </tr>
+      `).join('');
+
+      $('#remoteFilesBody').innerHTML = REMOTE_FILES.map((f, i) => `
+        <tr class="${i === 2 ? 'selected' : ''}" data-rfile="${f.name}">
+          <td><div class="f-cell">${fileIcon(f.kind)}<span class="f-name">${f.name}</span></div></td>
+          <td class="col-size mono">${f.size}</td>
+          <td class="col-perm mono" style="font-size:10.5px; color:var(--ink-3)">${f.perm}</td>
+          <td class="col-date">${f.date}</td>
+        </tr>
+      `).join('');
+
+      $$('.file-table tbody tr').forEach(tr => {
+        tr.addEventListener('click', () => {
+          tr.parentElement.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
+          tr.classList.add('selected');
+        });
+        tr.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          tr.parentElement.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
+          tr.classList.add('selected');
+          openContextMenu(e.clientX, e.clientY, tr.dataset.rfile || '选中项');
+        });
+      });
+    }
+
+    function selectHost(id) {
+      const h = HOSTS.find(x => x.id === id);
+      if (!h) return;
+      h.connected = true;
+      if (!state.openTabs.includes(id)) state.openTabs.push(id);
+      state.activeHostId = id;
+      renderAll();
+    }
+
+    function renderAll() {
+      renderSidebar();
+      renderTabs();
+      renderActiveHost();
+    }
+
+    /* ---------------- INTERACTIONS ---------------- */
+    function showToast(text) {
+      const t = $('#toast');
+      $('#toastText').textContent = text;
+      t.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      showToast(next === 'dark' ? '已切换至深色外观 (Obsidian)' : '已切换至浅色外观 (Sequoia Light)');
+    }
+
+    function toggleFocusMode() {
+      const shell = $('#shell');
+      const on = shell.classList.toggle('focus-mode');
+      $('#btnFocusMode').classList.toggle('active', on);
+      showToast(on ? '专注模式已开启 · 仅保留终端' : '已退出专注模式');
+    }
+
+    function toggleFiles() {
+      const shell = $('#shell');
+      const hidden = shell.classList.toggle('files-hidden');
+      $('#btnToggleFiles').classList.toggle('active', !hidden);
+    }
+
+    function toggleDrawer() {
+      const shell = $('#shell');
+      const open = shell.classList.toggle('drawer-open');
+      $('#btnToggleDrawer').classList.toggle('active', open);
+    }
+
+    function openInspectorTab(tab) {
+      $('#shell').classList.remove('inspector-hidden');
+      $('#btnToggleInspector').classList.toggle('active', tab !== 'ai');
+      $('#btnToggleAI').classList.toggle('active', tab === 'ai');
+      $$('#inspectorSeg button').forEach(b => b.classList.toggle('active', b.dataset.itab === tab));
+      $('#itabMonitor').classList.toggle('hidden', tab !== 'monitor');
+      $('#itabSession').classList.toggle('hidden', tab !== 'session');
+      $('#itabAi').classList.toggle('hidden', tab !== 'ai');
+    }
+
+    /* Command Input Bar Simulation */
+    $('#cmdInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        const cmd = e.target.value.trim();
+        if (!cmd) return;
+        const h = HOSTS.find(x => x.id === state.activeHostId);
+        // Remove trailing cursor line
+        if (h.terminal.length && h.terminal[h.terminal.length - 1].includes('cursor-block')) {
+          h.terminal.pop();
+        }
+        const prompt = `<span class="t-green">${h.endpoint.split(':')[0]}</span>:<span class="t-blue">${h.cwd.join('/').replace('//', '/')}</span>$`;
+        if (cmd === 'clear') {
+          h.terminal = [`${prompt} <span class="cursor-block"></span>`];
+        } else {
+          h.terminal.push(`${prompt} ${escapeHtml(cmd)}`);
+          if (cmd === 'uptime') {
+            h.terminal.push(` 10:04:12 up 42 days, 11:20,  1 user,  load average: <span class="t-cyan">${h.load.replace(/ · /g, ', ')}</span>`);
+          } else if (cmd.startsWith('df')) {
+            h.terminal.push(`Filesystem      Size  Used Avail Use% Mounted on`);
+            h.terminal.push(`/dev/vda1       200G   96G  104G  <span class="t-green">48%</span> /`);
+            h.terminal.push(`/dev/vdb1       400G  296G  104G  <span class="t-amber">74%</span> /var/lib/docker`);
+          } else if (cmd.startsWith('ls')) {
+            h.terminal.push(`<span class="t-blue">releases</span>  <span class="t-cyan">dist</span>  <span class="t-purple">config.production.yaml</span>  <span class="t-amber">tls-edge.pem</span>  server.mjs`);
+          } else {
+            h.terminal.push(`<span class="t-muted">[simulated] executed '${escapeHtml(cmd)}' on ${h.name} (exit 0)</span>`);
+          }
+          h.terminal.push(`${prompt} <span class="cursor-block"></span>`);
+        }
+        e.target.value = '';
+        renderActiveHost();
+      }
+    });
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    /* Spotlight Palette */
+    function openPalette() {
+      $('#paletteModal').classList.add('open');
+      $('#paletteInput').value = '';
+      renderPalette('');
+      setTimeout(() => $('#paletteInput').focus(), 20);
+    }
+    function closePalette() { $('#paletteModal').classList.remove('open'); }
+    function renderPalette(query) {
+      const q = query.trim().toLowerCase();
+      const list = COMMANDS.filter(c => c.label.toLowerCase().includes(q));
+      $('#paletteList').innerHTML = list.map((c, idx) => `
+        <div class="palette-item ${idx === 0 ? 'selected' : ''}" data-idx="${idx}">
+          <div class="palette-item-left">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+            <span>${c.label}</span>
+          </div>
+          ${c.kbd ? `<kbd class="kbd-chip">${c.kbd}</kbd>` : ''}
+        </div>
+      `).join('');
+      $('#paletteList').querySelectorAll('.palette-item').forEach((el, i) => {
+        el.addEventListener('click', () => { closePalette(); list[i].act(); });
+      });
+    }
+    $('#paletteInput').addEventListener('input', (e) => renderPalette(e.target.value));
+    $('#paletteModal').addEventListener('click', (e) => { if (e.target === $('#paletteModal')) closePalette(); });
+
+    /* Host-Key Security Sheet */
+    function openHostKeyModal(isChanged) {
+      state.hkChanged = isChanged;
+      $('#hkIconBox').classList.toggle('danger', isChanged);
+      $('#hkChangedCompare').classList.toggle('hidden', !isChanged);
+      $('#hkTitle').textContent = isChanged ? '警告：远程主机公钥已变更' : '验证首次连接的主机身份';
+      $('#hkDesc').textContent = isChanged
+        ? '当前主机返回的指纹与本地信任账本不一致。连接已被强制阻断，在您明确确认之前不会发送任何认证凭据。'
+        : 'FILEX 不会静默接受未知或变更的主机公钥。请核对以下 SHA-256 指纹后再继续认证。';
+      $('#hkConfirmCheck').checked = !isChanged;
+      $('#hkAccept').style.background = isChanged ? 'var(--red)' : 'var(--accent)';
+      $('#hkAccept').textContent = isChanged ? '覆盖旧指纹并继续' : '信任并连接';
+      $('#hkToggleMode').textContent = isChanged ? '切换: 首次验证演示' : '切换: 变更阻断演示';
+      $('#hostKeyModal').classList.add('open');
+    }
+    function closeHostKeyModal() { $('#hostKeyModal').classList.remove('open'); }
+    $('#hkCancel').addEventListener('click', closeHostKeyModal);
+    $('#hkToggleMode').addEventListener('click', () => openHostKeyModal(!state.hkChanged));
+    $('#hkAccept').addEventListener('click', () => {
+      if (!$('#hkConfirmCheck').checked) return showToast('请先勾选手动确认框后再覆盖指纹');
+      closeHostKeyModal();
+      showToast('主机 Ed25519 指纹已写入本地信任账本');
+    });
+    $('#hostKeyModal').addEventListener('click', (e) => { if (e.target === $('#hostKeyModal')) closeHostKeyModal(); });
+
+    /* Context Menu */
+    let activeCtxFile = '';
+    function openContextMenu(x, y, name) {
+      activeCtxFile = name;
+      const menu = $('#fileContextMenu');
+      menu.classList.add('open');
+      const rect = menu.getBoundingClientRect();
+      menu.style.left = `${Math.min(x, window.innerWidth - rect.width - 10)}px`;
+      menu.style.top = `${Math.min(y, window.innerHeight - rect.height - 10)}px`;
+    }
+    document.addEventListener('click', () => $('#fileContextMenu').classList.remove('open'));
+    $$('#fileContextMenu .ctx-item').forEach(item => {
+      item.addEventListener('click', () => {
+        const map = {
+          preview: `在内置编辑器打开 ${activeCtxFile}`,
+          download: `已加入下载队列: ${activeCtxFile}`,
+          copypath: `已复制路径: /srv/filex-api/current/${activeCtxFile}`,
+          chmod: `打开权限修改弹窗 (Octal Review): ${activeCtxFile}`,
+          rename: `重命名: ${activeCtxFile}`,
+          delete: `已触发高风险确认弹窗: 删除 ${activeCtxFile}`
+        };
+        showToast(map[item.dataset.act] || '操作已执行');
+      });
+    });
+
+    /* Drag Resizers */
+    function bindResizer(el, axis, cssVar, min, max, invert = false) {
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        el.classList.add('dragging');
+        const startPos = axis === 'x' ? e.clientX : e.clientY;
+        const startVal = parseInt(getComputedStyle(document.documentElement).getPropertyValue(cssVar), 10);
+        const onMove = (ev) => {
+          const delta = (axis === 'x' ? ev.clientX : ev.clientY) - startPos;
+          const next = Math.max(min, Math.min(max, startVal + (invert ? -delta : delta)));
+          document.documentElement.style.setProperty(cssVar, `${next}px`);
+        };
+        const onUp = () => {
+          el.classList.remove('dragging');
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    }
+    bindResizer($('#resizerSidebar'), 'x', '--sidebar-w', 196, 360, false);
+    bindResizer($('#resizerInspector'), 'x', '--inspector-w', 248, 420, true);
+    bindResizer($('#resizerFiles'), 'y', '--files-h', 150, 440, true);
+
+    /* Wire up toolbar & controls */
+    $('#btnToggleSidebar').addEventListener('click', () => {
+      const hidden = $('#shell').classList.toggle('sidebar-hidden');
+      $('#btnToggleSidebar').classList.toggle('active', !hidden);
+    });
+    $('#btnToggleFiles').addEventListener('click', toggleFiles);
+    $('#btnToggleInspector').addEventListener('click', () => {
+      const shell = $('#shell');
+      const aiActive = $('#btnToggleAI').classList.contains('active');
+      if (!shell.classList.contains('inspector-hidden') && !aiActive) {
+        shell.classList.add('inspector-hidden');
+        $('#btnToggleInspector').classList.remove('active');
+      } else {
+        openInspectorTab('monitor');
+      }
+    });
+    $('#btnToggleAI').addEventListener('click', () => {
+      const shell = $('#shell');
+      const aiActive = $('#btnToggleAI').classList.contains('active');
+      if (!shell.classList.contains('inspector-hidden') && aiActive) {
+        shell.classList.add('inspector-hidden');
+        $('#btnToggleAI').classList.remove('active');
+      } else {
+        openInspectorTab('ai');
+      }
+    });
+    $('#btnToggleDrawer').addEventListener('click', toggleDrawer);
+    $('#btnCloseDrawer').addEventListener('click', toggleDrawer);
+    $('#btnOpenDrawerInline').addEventListener('click', toggleDrawer);
+    $('#btnFocusMode').addEventListener('click', toggleFocusMode);
+    $('#btnTheme').addEventListener('click', toggleTheme);
+    $('#btnSpotlight').addEventListener('click', openPalette);
+    $('#btnSecuritySheet').addEventListener('click', () => openHostKeyModal(false));
+    $('#btnTrustBadge').addEventListener('click', () => openHostKeyModal(false));
+    $('#btnDemoHostKeyNew').addEventListener('click', () => openHostKeyModal(false));
+    $('#btnDemoHostKeyChanged').addEventListener('click', () => openHostKeyModal(true));
+    $('#btnQuickConnect').addEventListener('click', () => showToast('打开统一新建连接对话框 (SSH / VNC / RDP / FTPS / Serial)'));
+    $('#btnImportSsh').addEventListener('click', () => showToast('导入 ~/.ssh/config（预览并保留不支持的指令警告）'));
+    $('#btnUploadDemo').addEventListener('click', () => showToast('已选择本地文件并加入断点续传队列'));
+    $('#btnRefreshFiles').addEventListener('click', () => showToast('已刷新远程 SFTP 目录列表'));
+    $('#btnFollowCwd').addEventListener('click', (e) => {
+      const active = e.currentTarget.classList.toggle('active');
+      showToast(active ? '已开启：文件目录自动跟随终端 CWD' : '已暂停跟随终端目录');
+    });
+
+    function cycleDensity() {
+      state.densityIdx = (state.densityIdx + 1) % state.densities.length;
+      const d = state.densities[state.densityIdx];
+      document.documentElement.dataset.density = d.key;
+      $('#statusDensity').textContent = `字号: ${d.label}`;
+      showToast(`界面密度已切换为: ${d.label}`);
+    }
+    $('#btnDensity').addEventListener('click', cycleDensity);
+    $('#statusDensity').addEventListener('click', cycleDensity);
+
+    $$('#navSegmented button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $$('#navSegmented button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.navMode = btn.dataset.nav;
+        renderSidebar();
+      });
+    });
+
+    $$('#protoFilter button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $$('#protoFilter button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.protoFilter = btn.dataset.proto;
+        renderSidebar();
+      });
+    });
+
+    $('#hostSearch').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderSidebar();
+    });
+
+    $$('#inspectorSeg button').forEach(btn => {
+      btn.addEventListener('click', () => openInspectorTab(btn.dataset.itab));
+    });
+
+    $$('#paneModeSeg button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $$('#paneModeSeg button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        $('#filesSplit').classList.toggle('single', btn.dataset.pmode === 'single');
+      });
+    });
+
+    $$('#filesTabSeg button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $$('#filesTabSeg button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const isCmd = btn.dataset.ftab === 'commands';
+        $('#filesSplit').classList.toggle('hidden', isCmd);
+        $('#quickCmdGrid').classList.toggle('hidden', !isCmd);
+      });
+    });
+
+    $('#btnAiInsert').addEventListener('click', () => {
+      $('#cmdInput').value = 'docker system df -v && du -sh /var/lib/docker/overlay2/* | sort -hr | head -n 8';
+      $('#cmdInput').focus();
+      showToast('已插入命令栏，确认后按 Enter 执行');
+    });
+    $('#btnAiRun').addEventListener('click', () => {
+      $('#cmdInput').value = 'df -h';
+      $('#cmdInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      showToast('已在 prod-api-01 执行只读排查命令');
+    });
+
+    /* Global Keyboard Shortcuts */
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        $('#paletteModal').classList.contains('open') ? closePalette() : openPalette();
+      } else if (e.key === 'Escape') {
+        closePalette();
+        closeHostKeyModal();
+        $('#fileContextMenu').classList.remove('open');
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleFocusMode();
+      }
+    });
+
+    /* Initialize */
+    renderAll();
+    renderFiles();
+  </script>
+</body>
+</html>
