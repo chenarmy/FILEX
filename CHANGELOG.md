@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.1.37] - 2026-12-09
+
+### Fixed
+
+- **File Table Row Borders & Settings Control Group Overflow / 文件列表行边框过粗与设置页 MCP 按钮溢出修复** (`src/styles/workbench.css`, `src/styles/hig-theme.css`):
+  - Reset native `<button>` borders (`border: 0`) on `.file-row` and `.file-table-row` so default browser outset borders no longer render thick bright outlines around file browser rows.
+  - Updated `.setting-row:has(> .setting-control-group)` to `grid-template-columns: minmax(0, 1fr) auto` with `flex-wrap: wrap` and `justify-content: flex-end`, preventing the `Copy HTTP Config` (`复制 HTTP 配置`) button from clipping outside the Settings viewport.
+- **MCP Stdio Bridge Runtime Discovery & Proxy Bypass / MCP Stdio 桥接运行时发现与本地代理绕过** (`src-tauri/src/mcp_diagnostics.rs`, `docs/ROADMAP.md`, `docs/VERIFICATION.md`, `docs/adr/ADR-0033-mcp-terminal-diagnostics.md`):
+  - Discover `dev.filex.workbench` runtime metadata file and bypass system HTTP proxies in the stdio MCP bridge.
+
 ## [0.1.36] - 2026-12-09
 
 ### Added
