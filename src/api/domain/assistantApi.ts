@@ -13,6 +13,8 @@ export interface AssistantChunk {
   requestId: string;
   text: string;
   done: boolean;
+  finishReason?: string | null;
+  streamIncomplete?: boolean;
   error: { code: string; messageKey: string } | null;
 }
 
@@ -123,6 +125,15 @@ export async function deleteAssistantConversation(conversationId: string): Promi
   }
 }
 
+export async function deleteAssistantConversations(conversationIds: string[]): Promise<OperationResult<AssistantConversationIndex>> {
+  if (!isTauriRuntime()) return failure({ code: 'DESKTOP_RUNTIME_REQUIRED', messageKey: 'errors.desktopRuntimeRequired', retryable: false, remoteState: 'not_applicable' });
+  try {
+    return await invoke<OperationResult<AssistantConversationIndex>>('delete_assistant_conversations', { conversationIds });
+  } catch (error: unknown) {
+    return failure(normalizeUnknownError(error, 'ASSISTANT_HISTORY_FAILED'));
+  }
+}
+
 export async function loadAssistantHistory(conversationId: string): Promise<OperationResult<AssistantHistoryMessage[]>> {
   if (!isTauriRuntime()) return success([]);
   try {
@@ -148,6 +159,15 @@ export async function clearAssistantHistory(conversationId: string): Promise<Ope
   if (!isTauriRuntime()) return failure({ code: 'DESKTOP_RUNTIME_REQUIRED', messageKey: 'errors.desktopRuntimeRequired', retryable: false, remoteState: 'not_applicable' });
   try {
     return await invoke<OperationResult<AssistantConversationIndex>>('clear_assistant_history', { conversationId });
+  } catch (error: unknown) {
+    return failure(normalizeUnknownError(error, 'ASSISTANT_HISTORY_FAILED'));
+  }
+}
+
+export async function clearAssistantConversations(conversationIds: string[]): Promise<OperationResult<AssistantConversationIndex>> {
+  if (!isTauriRuntime()) return failure({ code: 'DESKTOP_RUNTIME_REQUIRED', messageKey: 'errors.desktopRuntimeRequired', retryable: false, remoteState: 'not_applicable' });
+  try {
+    return await invoke<OperationResult<AssistantConversationIndex>>('clear_assistant_conversations', { conversationIds });
   } catch (error: unknown) {
     return failure(normalizeUnknownError(error, 'ASSISTANT_HISTORY_FAILED'));
   }

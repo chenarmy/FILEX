@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.1.38] - 2026-12-10
+
+### Added
+
+- **Multi-Conversation Support (up to 200) & Conversation Manager Dialog / AI 多会话支持（最多 200 个）与会话管理弹窗** (`src-tauri/src/lib.rs`, `src/domain/assistantConversations.ts`, `src/api/domain/assistantApi.ts`, `src/stores/assistant.ts`, `src/components/assistant/AssistantConversationsDialog.vue`, `src/components/assistant/AssistantPanel.vue`, `src/styles/workbench.css`, `zh-CN.ts`, `en-US.ts`, `tests/assistantConversations.test.ts`):
+  - Raised the local AI assistant conversation limit from `10` to `200`, while keeping the quick header dropdown focused on the 10 most recently updated conversations with a "View more / Manage conversations" trigger.
+  - Added a searchable `AssistantConversationsDialog` modal supporting inline rename, single/batch clear, and single/batch delete (backed by atomic `clear_assistant_conversations` and `delete_assistant_conversations` Rust commands, auto-resetting to a fresh blank conversation if all are deleted).
+
+### Fixed
+
+- **AI Auto-Diagnose Stall Prevention, Resilient Exec Parsing & Stream Completeness / AI 自动诊断防卡住、命令块容错解析与流式截断恢复** (`src-tauri/src/lib.rs`, `src/api/domain/assistantApi.ts`, `src/domain/assistantExec.ts`, `src/stores/assistant.ts`, `src/components/assistant/AssistantPanel.vue`, `src/styles/workbench.css`, `zh-CN.ts`, `en-US.ts`, `tests/assistantExec.test.ts`):
+  - Added `finishReason` and `streamIncomplete` metadata to SSE `AssistantChunk` events to detect `finish_reason: "length"` truncation and premature stream EOF instead of silently stopping.
+  - Hardened `filex-exec-v1` JSON parsing to repair common unescaped shell backslashes (e.g., `\s`, `\|`), raw newlines, and trailing commas while preserving all length, control-character, and Rust command-classification guardrails.
+  - Eliminated duplicate consecutive `user` command-output turns in auto-diagnose follow-ups, added bounded single-retry recovery for malformed/truncated/unfulfilled diagnostic replies, preserved malformed `filex-exec-v1` text in the transcript, and added an inline pause notice with a one-click Continue action.
+
 ## [0.1.37] - 2026-12-09
 
 ### Fixed

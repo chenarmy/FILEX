@@ -107,8 +107,106 @@ export function resolveAssistantExecTarget<T extends AssistantExecTargetCandidat
   return candidates[0] ?? null;
 }
 
-const EXEC_FENCE_PATTERN = /```filex-exec-v1[ \t]*\r?\n([\s\S]*?)```/i;
-const EXEC_FENCE_GLOBAL_PATTERN = /```filex-exec-v1[ \t]*\r?\n[\s\S]*?```/gi;
+const EXEC_FENCE_OPEN_PATTERN = /```[ \t]*filex-exec-v1\b[^\r\n]*\r?\n/i;
+const EXEC_FENCE_PATTERN = /```[ \t]*filex-exec-v1\b[^\r\n]*\r?\n([\s\S]*?)```/i;
+const EXEC_FENCE_GLOBAL_PATTERN = /```[ \t]*filex-exec-v1\b[^\r\n]*\r?\n[\s\S]*?```/gi;
+
+export type AssistantExecMalformedReason =
+  | 'unclosed_fence'
+  | 'invalid_json'
+  | 'invalid_schema'
+  | 'unsafe_or_oversized';
+
+export type AssistantExecParseResult =
+  | { kind: 'none' }
+  | { kind: 'valid'; proposal: AssistantExecProposal }
+  | { kind: 'malformed'; reason: AssistantExecMalformedReason };
+
+function isHexDigit(ch: string | undefined): boolean {
+  return Boolean(ch && /^[0-9a-fA-F]$/.test(ch));
+}
+
+function repairAssistantExecJson(raw: string): string {
+  let output = '';
+  let inString = false;
+  for (let index = 0; index < raw.length; index += 1) {
+    const ch = raw[index]!;
+    if (!inString) {
+      if (ch === '"') inString = true;
+      output += ch;
+      continue;
+    }
+    if (ch === '"') {
+      inString = false;
+      output += ch;
+      continue;
+    }
+    if (ch === '\r') {
+      if (raw[index + 1] === '\n') index += 1;
+      output += '\\n';
+      continue;
+    }
+    if (ch === '\n') {
+      output += '\\n';
+      continue;
+    }
+    if (ch === '\t') {
+      output += '\\t';
+      continue;
+    }
+    if (ch === '\\') {
+      const next = raw[index + 1];
+      if (next === undefined) {
+        output += '\\\\';
+        continue;
+      }
+      if (
+        next === '"'
+        || next === '\\'
+        || next === '/'
+        || next === 'b'
+        || next === 'f'
+        || next === 'n'
+        || next === 'r'
+        || next === 't'
+      ) {
+        output += `\\${next}`;
+        index += 1;
+        continue;
+      }
+      if (
+        next === 'u'
+        && isHexDigit(raw[index + 2])
+        && isHexDigit(raw[index + 3])
+        && isHexDigit(raw[index + 4])
+        && isHexDigit(raw[index + 5])
+      ) {
+        output += raw.slice(index, index + 6);
+        index += 5;
+        continue;
+      }
+      output += `\\\\${next}`;
+      index += 1;
+      continue;
+    }
+    output += ch;
+  }
+  return output.replace(/,(\s*})/g, '$1');
+}
+
+function parseJsonObjectWithRepair(raw: string): { ok: true; value: unknown } | { ok: false } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false };
+  try {
+    return { ok: true, value: JSON.parse(trimmed) as unknown };
+  } catch {
+    try {
+      return { ok: true, value: JSON.parse(repairAssistantExecJson(trimmed)) as unknown };
+    } catch {
+      return { ok: false };
+    }
+  }
+}
 
 function hasUnsafeControlChar(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -130,31 +228,71 @@ function hasUnsafeControlChar(value: string): boolean {
   return false;
 }
 
-export function parseAssistantExecRequest(content: string): AssistantExecProposal | null {
+export function parseAssistantExecFence(content: string): AssistantExecParseResult {
   const match = EXEC_FENCE_PATTERN.exec(content);
-  if (!match?.[1]) return null;
-  try {
-    const parsed = JSON.parse(match[1].trim()) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    if (typeof parsed.command !== 'string') return null;
-    const command = parsed.command.trim();
-    if (!command || command.length > 2_000 || hasUnsafeControlChar(command)) return null;
-    const rawReason = typeof parsed.reason === 'string' ? parsed.reason.trim() : '';
-    const reason = rawReason.slice(0, 400);
-    const rawTarget = typeof parsed.target === 'string'
-      ? parsed.target.trim()
-      : typeof parsed.host === 'string'
-        ? parsed.host.trim()
-        : typeof parsed.sessionId === 'string'
-          ? parsed.sessionId.trim()
-          : '';
-    const target = rawTarget && rawTarget.length <= 200 && !hasUnsafeControlChar(rawTarget)
-      ? rawTarget
-      : undefined;
-    return target ? { command, reason, target } : { command, reason };
-  } catch {
-    return null;
+  if (!match?.[1]) {
+    if (EXEC_FENCE_OPEN_PATTERN.test(content)) {
+      return { kind: 'malformed', reason: 'unclosed_fence' };
+    }
+    return { kind: 'none' };
   }
+  const rawParsed = parseJsonObjectWithRepair(match[1]);
+  if (!rawParsed.ok) {
+    return { kind: 'malformed', reason: 'invalid_json' };
+  }
+  if (!rawParsed.value || typeof rawParsed.value !== 'object' || Array.isArray(rawParsed.value)) {
+    return { kind: 'malformed', reason: 'invalid_schema' };
+  }
+  const parsed = rawParsed.value as Record<string, unknown>;
+  if (typeof parsed.command !== 'string') {
+    return { kind: 'malformed', reason: 'invalid_schema' };
+  }
+  const command = parsed.command.trim();
+  if (!command || command.length > 2_000 || hasUnsafeControlChar(command)) {
+    return { kind: 'malformed', reason: 'unsafe_or_oversized' };
+  }
+  const rawReason = typeof parsed.reason === 'string' ? parsed.reason.trim() : '';
+  const reason = rawReason.slice(0, 400);
+  const rawTarget = typeof parsed.target === 'string'
+    ? parsed.target.trim()
+    : typeof parsed.host === 'string'
+      ? parsed.host.trim()
+      : typeof parsed.sessionId === 'string'
+        ? parsed.sessionId.trim()
+        : '';
+  const target = rawTarget && rawTarget.length <= 200 && !hasUnsafeControlChar(rawTarget)
+    ? rawTarget
+    : undefined;
+  return {
+    kind: 'valid',
+    proposal: target ? { command, reason, target } : { command, reason },
+  };
+}
+
+export function parseAssistantExecRequest(content: string): AssistantExecProposal | null {
+  const parsed = parseAssistantExecFence(content);
+  return parsed.kind === 'valid' ? parsed.proposal : null;
+}
+
+export function looksLikeUnfulfilledDiagnosePromise(content: string): boolean {
+  const trimmed = content.trim();
+  if (!trimmed || trimmed.length > 800) return false;
+  if (EXEC_FENCE_OPEN_PATTERN.test(trimmed)) return false;
+  if (/(?:^|\n)#{1,4}\s|(?:根因|结论|修复建议|处理建议|排查结论|总结如下|\broot cause\b|\bremediation\b|\bconclusion\b)/i.test(trimmed)) {
+    return false;
+  }
+  const tail = trimmed.slice(-240);
+  if (/[:：]\s*$/.test(tail)) return true;
+  if (/(?:我|下面|接下来|现在)(?:将|会|先|再|继续|准备|打算|马上|立即|来)(?:做一轮|进行一轮|执行|运行|检查|查看|排查|确认|核查|获取|采集)/.test(tail)) {
+    return true;
+  }
+  if (/(?:让我|先让我|我再)(?:先)?(?:查一下|看下|看一下|检查|查看|排查|执行|运行|确认)/.test(tail)) {
+    return true;
+  }
+  if (/(?:\blet me\b|\bi(?:'ll| will) (?:now |next )?(?:check|inspect|run|verify|query|look|examine)\b|\bnext,?\s+i(?:'ll| will) (?:check|inspect|run|verify)\b)/i.test(tail)) {
+    return true;
+  }
+  return false;
 }
 
 export function stripAssistantExecFence(content: string): string {

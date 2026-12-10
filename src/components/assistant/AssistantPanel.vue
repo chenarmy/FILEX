@@ -38,13 +38,18 @@ import {
   type AssistantContextFileReference,
   type AssistantMode,
 } from '@/api/domain/assistantApi';
+import {
+  ASSISTANT_RECENT_CONVERSATIONS_LIMIT,
+  recentAssistantConversations,
+} from '@/domain/assistantConversations';
 import { assistantExecPolicyRank, stripAssistantExecFence } from '@/domain/assistantExec';
 import {
   assistantSuggestedModels,
   matchAssistantProviderPreset,
 } from '@/domain/assistantProviders';
+import AssistantConversationsDialog from '@/components/assistant/AssistantConversationsDialog.vue';
 import AssistantMarkdown from '@/components/assistant/AssistantMarkdown.vue';
-import { useAssistantStore, type AssistantMessage } from '@/stores/assistant';
+import { useAssistantStore, type AssistantContinuationReason, type AssistantMessage } from '@/stores/assistant';
 import { useConnectionsStore } from '@/stores/connections';
 import { useEventsStore } from '@/stores/events';
 import { useMonitorStore } from '@/stores/monitor';
@@ -79,6 +84,7 @@ const assistantSendInProgress = ref(false);
 const consentSaving = ref(false);
 const contextOpen = ref(false);
 const conversationMenuOpen = ref(false);
+const conversationsDialogOpen = ref(false);
 const modelMenuOpen = ref(false);
 const targetMenuOpen = ref(false);
 const customModel = ref('');
@@ -143,6 +149,8 @@ const latestPendingExecMessage = computed(() => [...assistant.messages]
 
 const activeConversation = computed(() => assistant.conversations.find((conversation) => conversation.id === assistant.activeConversationId));
 const activeConversationTitle = computed(() => activeConversation.value?.title || t('assistant.newConversation'));
+const recentConversations = computed(() => recentAssistantConversations(assistant.conversations, ASSISTANT_RECENT_CONVERSATIONS_LIMIT));
+const hasMoreConversations = computed(() => assistant.conversations.length > ASSISTANT_RECENT_CONVERSATIONS_LIMIT);
 const providerPreset = computed(() => matchAssistantProviderPreset(assistant.provider.endpoint));
 const providerLabel = computed(() => assistant.provider.endpoint ? providerPreset.value.name : t('settings.assistantNotConfigured'));
 const modelSuggestions = computed(() => assistantSuggestedModels(providerPreset.value.id, assistant.provider.model));
@@ -380,6 +388,16 @@ function closeMenus(): void {
   conversationMenuOpen.value = false;
   modelMenuOpen.value = false;
   targetMenuOpen.value = false;
+}
+
+function openConversationsDialog(): void {
+  closeMenus();
+  editingConversationTitle.value = false;
+  conversationsDialogOpen.value = true;
+}
+
+function focusComposer(): void {
+  void nextTick(() => composerRef.value?.focus());
 }
 
 function handleDocumentPointerDown(event: PointerEvent): void {
@@ -645,7 +663,10 @@ function proposalIsStale(proposal: AssistantDraftProposalV1): boolean {
 
 function visibleAssistantText(message: AssistantMessage): string {
   let content = message.content;
-  if (message.mode === 'diagnose' || message.execAction) {
+  if (
+    message.continuationReason !== 'malformed_exec'
+    && (message.mode === 'diagnose' || message.execAction)
+  ) {
     content = stripAssistantExecFence(content);
   }
   if (!message.proposal) return content;
@@ -653,6 +674,13 @@ function visibleAssistantText(message: AssistantMessage): string {
     ? /\x60{3}filex-change-plan-v1[ \t]*\r?\n[\s\S]*?\x60{3}/i
     : /\x60{3}(?:bash|sh|zsh|shell|powershell|pwsh|cmd)[ \t]*\r?\n[\s\S]*?\x60{3}/gi;
   return content.replace(proposalFence, '').trim();
+}
+
+function continuationNoticeText(reason: AssistantContinuationReason): string {
+  if (reason === 'truncated') return t('assistant.continueTruncated');
+  if (reason === 'incomplete_stream') return t('assistant.continueIncompleteStream');
+  if (reason === 'malformed_exec') return t('assistant.continueMalformedExec');
+  return t('assistant.continueStepLimit');
 }
 
 function modeBadgeLabel(messageMode: AssistantMode): string {
@@ -803,7 +831,7 @@ onBeforeUnmount(() => {
           </header>
           <div class="assistant-conversation-list">
             <article
-              v-for="conversation in assistant.conversations"
+              v-for="conversation in recentConversations"
               :key="conversation.id"
               class="assistant-conversation-row"
               :class="{ active: conversation.id === assistant.activeConversationId }"
@@ -837,6 +865,21 @@ onBeforeUnmount(() => {
               </div>
             </article>
           </div>
+          <footer class="assistant-conversation-menu-footer">
+            <button
+              type="button"
+              class="assistant-conversation-more-button"
+              @click="openConversationsDialog"
+            >
+              <span>
+                {{
+                  hasMoreConversations
+                    ? t('assistant.viewMoreConversations', { count: assistant.conversations.length })
+                    : t('assistant.manageConversationsTrigger', { count: assistant.conversations.length })
+                }}
+              </span>
+            </button>
+          </footer>
           <form v-if="editingConversationTitle" class="assistant-conversation-rename" @submit.prevent="saveConversationTitle">
             <input
               v-model="conversationTitleDraft"
@@ -1193,6 +1236,23 @@ onBeforeUnmount(() => {
           <p v-else-if="message.proposalNotice === 'plan_too_many'" class="assistant-proposal-notice" role="status">{{ t('assistant.planTooMany') }}</p>
           <p v-else-if="message.proposalNotice === 'plan_too_large'" class="assistant-proposal-notice" role="status">{{ t('assistant.planTooLarge') }}</p>
           <p v-else-if="message.proposalNotice === 'plan_unsafe_control'" class="assistant-proposal-notice" role="status">{{ t('assistant.planUnsafeCharacters') }}</p>
+          <div
+            v-if="message.continuationReason && message.status === 'complete'"
+            class="assistant-continuation-notice"
+            role="status"
+          >
+            <AlertTriangle :size="12" aria-hidden="true" />
+            <span>{{ continuationNoticeText(message.continuationReason) }}</span>
+            <button
+              type="button"
+              class="assistant-continuation-action"
+              :disabled="assistantWorking || assistant.historySaving || (message.mode === 'diagnose' && !connectedSshSession)"
+              @click="assistant.continueMessage(message.id)"
+            >
+              <Play :size="11" aria-hidden="true" />
+              {{ message.mode === 'diagnose' ? t('assistant.continueDiagnoseAction') : t('assistant.continueOutputAction') }}
+            </button>
+          </div>
           <span v-if="message.status === 'failed'" class="form-error">{{ errorText }}</span>
         </div>
       </article>
@@ -1388,5 +1448,13 @@ onBeforeUnmount(() => {
     <div class="sr-only" role="status" aria-live="polite">
       {{ assistant.busy ? t('assistant.thinking') : assistant.provider.externalDataConsent ? '' : t('assistant.consentRequiredTitle') }}
     </div>
+
+    <Teleport to="body">
+      <AssistantConversationsDialog
+        v-if="conversationsDialogOpen"
+        @close="conversationsDialogOpen = false"
+        @focus-composer="focusComposer"
+      />
+    </Teleport>
   </aside>
 </template>

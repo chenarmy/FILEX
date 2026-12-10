@@ -4,9 +4,11 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   cancelAssistantResponse,
   classifyAssistantCommand,
+  clearAssistantConversations,
   clearAssistantHistory,
   createAssistantConversation,
   deleteAssistantConversation,
+  deleteAssistantConversations,
   executeAssistantCommand,
   getAssistantProvider,
   listAssistantConversations,
@@ -28,12 +30,14 @@ import {
   type AssistantTurn,
 } from '@/api/domain/assistantApi';
 import { isTauriRuntime } from '@/api/common';
+import { ASSISTANT_CONVERSATION_LIMIT } from '@/domain/assistantConversations';
 import {
   assistantApprovalBindingKey,
   assistantDiagnoseMaxSteps,
   formatAssistantExecOutputForModel,
   isAssistantCommandRememberedInSession,
-  parseAssistantExecRequest,
+  looksLikeUnfulfilledDiagnosePromise,
+  parseAssistantExecFence,
   rememberAssistantSessionCommand,
   resolveAssistantExecTarget,
   shouldAutoRunAssistantCommand,
@@ -77,18 +81,25 @@ export interface AssistantExecAction {
   errorKey?: string;
 }
 
+export type AssistantContinuationReason =
+  | 'truncated'
+  | 'incomplete_stream'
+  | 'malformed_exec'
+  | 'step_limit';
+
 export interface AssistantMessage {
   id: string;
   role: 'user' | 'assistant';
   mode: AssistantMode;
   content: string;
   status: 'complete' | 'streaming' | 'failed' | 'cancelled';
+  finishReason?: string | null;
+  streamIncomplete?: boolean;
+  continuationReason?: AssistantContinuationReason;
   proposal?: AssistantDraftProposalV1;
   proposalNotice?: AssistantProposalNotice;
   execAction?: AssistantExecAction;
 }
-
-const ASSISTANT_CONVERSATION_LIMIT = 10;
 
 interface PendingProposalTarget {
   target: AssistantProposalTargetSnapshot | null;
@@ -423,6 +434,13 @@ export const useAssistantStore = defineStore('assistant', () => {
         useEventsStore().record('system', payload.error.code, message.status === 'failed' ? 'error' : 'warning', { requestId: payload.requestId });
       } else if (payload.done) {
         message.status = 'complete';
+        message.finishReason = payload.finishReason ?? null;
+        message.streamIncomplete = Boolean(payload.streamIncomplete);
+        if (message.finishReason === 'length') {
+          message.continuationReason = 'truncated';
+        } else if (message.streamIncomplete) {
+          message.continuationReason = 'incomplete_stream';
+        }
         if (message.mode === 'draft') {
           const pending = pendingProposalTargets.get(payload.requestId);
           Object.assign(
@@ -461,11 +479,12 @@ export const useAssistantStore = defineStore('assistant', () => {
     }
   }
 
-  function buildHistoryForProvider(): AssistantTurn[] {
+  function buildHistoryForProvider(excludeExecResultMessageId?: string): AssistantTurn[] {
     const turns: AssistantTurn[] = [];
     for (const item of messages.value) {
       if (item.status !== 'complete' || !item.content.trim()) continue;
       turns.push({ role: item.role, content: item.content.slice(0, 8_000) });
+      if (item.id === excludeExecResultMessageId) continue;
       if (item.execAction?.status === 'completed' && item.execAction.result) {
         turns.push({
           role: 'user',
@@ -500,6 +519,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     proposalTarget: AssistantProposalTargetSnapshot | null;
     contextFileIds: string[];
     appendUserMessage: boolean;
+    excludeExecResultMessageId?: string;
   }): Promise<AssistantMessage | null> {
     const requestId = globalThis.crypto?.randomUUID?.() ?? `assistant-${Date.now()}`;
     const pendingTarget: PendingProposalTarget = {
@@ -519,7 +539,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     const completionPromise = new Promise<void>((resolve) => {
       activeCompletion = { requestId, resolve };
     });
-    const history = buildHistoryForProvider();
+    const history = buildHistoryForProvider(options.excludeExecResultMessageId);
     activeRequestId.value = requestId;
     cancelError.value = null;
     busy.value = true;
@@ -582,12 +602,83 @@ export const useAssistantStore = defineStore('assistant', () => {
     message: AssistantMessage,
     context: string | null,
     stepIndex: number,
+    recoveryCount = 0,
   ): Promise<void> {
     if (diagnosticCancelled || message.status !== 'complete' || message.mode !== 'diagnose') return;
     const candidates = currentSelectedSshTargets();
-    if (stepIndex >= assistantDiagnoseMaxSteps(candidates.length)) return;
-    const proposal = parseAssistantExecRequest(message.content);
-    if (!proposal) return;
+    const maxSteps = assistantDiagnoseMaxSteps(candidates.length);
+    const parsed = parseAssistantExecFence(message.content);
+
+    if (parsed.kind === 'malformed') {
+      if (recoveryCount < 1 && stepIndex < maxSteps) {
+        delete message.continuationReason;
+        useEventsStore().record('system', 'ASSISTANT_EXEC_PARSE_RETRY', 'warning', { reason: parsed.reason });
+        const repairPrompt = 'Your previous filex-exec-v1 block could not be parsed as valid JSON (check backslash escaping such as \\\\s or quotes, keep the command under 2,000 characters, and close the ``` fence). Emit one valid filex-exec-v1 JSON block now if you still need to run a command, or provide your diagnosis without a filex-exec-v1 block.';
+        const nextMessage = await streamAssistantTurn({
+          prompt: repairPrompt,
+          mode: 'diagnose',
+          context,
+          proposalTarget: null,
+          contextFileIds: [],
+          appendUserMessage: false,
+        });
+        if (nextMessage) {
+          await processDiagnosticExec(nextMessage, context, stepIndex, recoveryCount + 1);
+        }
+        return;
+      }
+      message.continuationReason = 'malformed_exec';
+      return;
+    }
+
+    if (parsed.kind === 'none') {
+      if (message.finishReason === 'length' || message.streamIncomplete) {
+        if (recoveryCount < 1 && stepIndex < maxSteps) {
+          delete message.continuationReason;
+          useEventsStore().record('system', 'ASSISTANT_STREAM_CONTINUE_RETRY', 'warning', {
+            finishReason: message.finishReason ?? 'eof',
+          });
+          const continuePrompt = 'Your previous response was cut off before finishing. Continue directly from where you stopped: if you intended to run a diagnostic command, emit one valid filex-exec-v1 JSON block now; otherwise complete your root-cause analysis.';
+          const nextMessage = await streamAssistantTurn({
+            prompt: continuePrompt,
+            mode: 'diagnose',
+            context,
+            proposalTarget: null,
+            contextFileIds: [],
+            appendUserMessage: false,
+          });
+          if (nextMessage) {
+            await processDiagnosticExec(nextMessage, context, stepIndex, recoveryCount + 1);
+          }
+          return;
+        }
+        message.continuationReason = message.finishReason === 'length' ? 'truncated' : 'incomplete_stream';
+        return;
+      }
+      if (recoveryCount < 1 && stepIndex < maxSteps && looksLikeUnfulfilledDiagnosePromise(message.content)) {
+        useEventsStore().record('system', 'ASSISTANT_DIAGNOSE_PROMISE_RETRY', 'info');
+        const nudgePrompt = 'You mentioned running another inspection step but did not include a filex-exec-v1 block. If you need to run a command on the server, emit EXACTLY ONE valid filex-exec-v1 JSON block now; otherwise provide your final root-cause diagnosis.';
+        const nextMessage = await streamAssistantTurn({
+          prompt: nudgePrompt,
+          mode: 'diagnose',
+          context,
+          proposalTarget: null,
+          contextFileIds: [],
+          appendUserMessage: false,
+        });
+        if (nextMessage) {
+          await processDiagnosticExec(nextMessage, context, stepIndex, recoveryCount + 1);
+        }
+      }
+      return;
+    }
+
+    if (stepIndex >= maxSteps) {
+      message.continuationReason = 'step_limit';
+      return;
+    }
+    delete message.continuationReason;
+    const proposal = parsed.proposal;
     const matched = resolveAssistantExecTarget(proposal, candidates, sessions.activeSessionId);
     if (!matched) {
       message.execAction = {
@@ -702,7 +793,7 @@ export const useAssistantStore = defineStore('assistant', () => {
       execBusy.value = false;
     }
     if (!execResult || diagnosticCancelled) return;
-    const followUpPrompt = `${formatAssistantExecOutputForModel(execResult, 10_000, action.targetLabel)}\n\nContinue analyzing the server issue based on this command output. If more inspection is needed on this host or another selected host, emit one more filex-exec-v1 block (including "target" when multiple hosts are selected); otherwise give a clear root-cause diagnosis and recommended actions.`;
+    const followUpPrompt = `${formatAssistantExecOutputForModel(execResult, 10_000, action.targetLabel)}\n\nContinue analyzing the server issue based on this command output. If more inspection is needed on this host or another selected host, immediately emit one valid JSON filex-exec-v1 block in this reply (including "target" when multiple hosts are selected, and double-escape backslashes in JSON strings); do not announce a next check without the block. Otherwise give a clear root-cause diagnosis and recommended actions.`;
     const nextMessage = await streamAssistantTurn({
       prompt: followUpPrompt,
       mode: 'diagnose',
@@ -710,9 +801,10 @@ export const useAssistantStore = defineStore('assistant', () => {
       proposalTarget: null,
       contextFileIds: [],
       appendUserMessage: false,
+      excludeExecResultMessageId: message.id,
     });
     if (nextMessage) {
-      await processDiagnosticExec(nextMessage, context, action.stepIndex + 1);
+      await processDiagnosticExec(nextMessage, context, action.stepIndex + 1, 0);
     }
   }
 
@@ -757,9 +849,10 @@ export const useAssistantStore = defineStore('assistant', () => {
       proposalTarget: null,
       contextFileIds: [],
       appendUserMessage: false,
+      excludeExecResultMessageId: message.id,
     });
     if (nextMessage) {
-      await processDiagnosticExec(nextMessage, lastDiagnoseContext, message.execAction.stepIndex + 1);
+      await processDiagnosticExec(nextMessage, lastDiagnoseContext, message.execAction.stepIndex + 1, 0);
     }
   }
 
@@ -779,6 +872,9 @@ export const useAssistantStore = defineStore('assistant', () => {
     if (selectedTargetSessions.value.length > 0) {
       persistSelectedTargets();
     }
+    for (const item of messages.value) {
+      if (item.continuationReason) delete item.continuationReason;
+    }
     diagnosticCancelled = false;
     if (mode === 'diagnose') {
       lastDiagnoseContext = context;
@@ -793,7 +889,61 @@ export const useAssistantStore = defineStore('assistant', () => {
     });
     if (!completed) return false;
     if (mode === 'diagnose') {
-      await processDiagnosticExec(completed, context, 0);
+      await processDiagnosticExec(completed, context, 0, 0);
+    }
+    return true;
+  }
+
+  async function continueMessage(messageId: string): Promise<boolean> {
+    if (!provider.value.configured || !provider.value.externalDataConsent) return false;
+    if (busy.value || execBusy.value || historySaving.value || !activeConversationId.value) return false;
+    const message = messages.value.find((item) => item.id === messageId && item.role === 'assistant');
+    if (!message || message.status !== 'complete') return false;
+    const previousReason = message.continuationReason;
+    delete message.continuationReason;
+    diagnosticCancelled = false;
+
+    if (message.mode === 'diagnose') {
+      if (connectedSshSessions.value.length === 0) {
+        error.value = 'errors.sessionNotConnected';
+        if (previousReason) message.continuationReason = previousReason;
+        return false;
+      }
+      const parsed = parseAssistantExecFence(message.content);
+      if (parsed.kind === 'valid' && !message.execAction) {
+        await processDiagnosticExec(message, lastDiagnoseContext, 0, 0);
+        return true;
+      }
+      const continuationPrompt = previousReason === 'malformed_exec'
+        ? 'The previous filex-exec-v1 block had invalid JSON formatting. Emit one valid, properly JSON-escaped filex-exec-v1 block now if another command is needed, or provide your diagnosis.'
+        : 'Continue the server diagnosis from where you paused. If more inspection is needed, immediately emit one valid filex-exec-v1 JSON block; otherwise provide your root-cause analysis and recommended actions.';
+      const nextMessage = await streamAssistantTurn({
+        prompt: continuationPrompt,
+        mode: 'diagnose',
+        context: lastDiagnoseContext,
+        proposalTarget: null,
+        contextFileIds: [],
+        appendUserMessage: false,
+      });
+      if (!nextMessage) {
+        if (previousReason) message.continuationReason = previousReason;
+        return false;
+      }
+      await processDiagnosticExec(nextMessage, lastDiagnoseContext, 0, 0);
+      return true;
+    }
+
+    const nextMessage = await streamAssistantTurn({
+      prompt: 'Continue directly from where your previous response stopped without repeating already written content.',
+      mode: message.mode,
+      context: null,
+      proposalTarget: null,
+      contextFileIds: [],
+      appendUserMessage: false,
+    });
+    if (!nextMessage) {
+      if (previousReason) message.continuationReason = previousReason;
+      return false;
     }
     return true;
   }
@@ -985,6 +1135,107 @@ export const useAssistantStore = defineStore('assistant', () => {
     }
   }
 
+  async function deleteConversations(conversationIds: readonly string[]): Promise<boolean> {
+    const uniqueIds = [...new Set(conversationIds.map((id) => id.trim()).filter(Boolean))];
+    if (busy.value || execBusy.value || historySaving.value || uniqueIds.length === 0) return false;
+    historySaving.value = true;
+    try {
+      const previousActiveId = activeConversationId.value;
+      const deleteSet = new Set(uniqueIds);
+      if (!isTauriRuntime()) {
+        const remaining = conversations.value.filter((conversation) => !deleteSet.has(conversation.id));
+        if (remaining.length === conversations.value.length) return false;
+        uniqueIds.forEach((id) => browserHistories.delete(id));
+        if (remaining.length === 0) {
+          const freshId = globalThis.crypto?.randomUUID?.() ?? `browser-${Date.now()}`;
+          const now = Date.now();
+          conversations.value = [{ id: freshId, title: '', createdAtMs: now, updatedAtMs: now, messageCount: 0 }];
+          activeConversationId.value = freshId;
+          browserHistories.set(freshId, []);
+          messages.value = [];
+          clearSessionApprovals();
+        } else {
+          conversations.value = remaining;
+          if (deleteSet.has(previousActiveId)) {
+            const next = [...remaining].sort((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
+            if (!next) return false;
+            activeConversationId.value = next.id;
+            messages.value = (browserHistories.get(next.id) ?? []).map((message) => ({ ...message }));
+            clearSessionApprovals();
+          }
+        }
+        historyError.value = null;
+        error.value = null;
+        return true;
+      }
+      const result = await deleteAssistantConversations(uniqueIds);
+      if (!result.ok) {
+        historyError.value = result.error.messageKey;
+        return false;
+      }
+      conversations.value = result.data.conversations;
+      activeConversationId.value = result.data.activeConversationId;
+      if (previousActiveId !== activeConversationId.value || deleteSet.has(previousActiveId)) {
+        messages.value = [];
+        clearSessionApprovals();
+        const history = await loadAssistantHistory(activeConversationId.value);
+        if (!history.ok) {
+          historyError.value = history.error.messageKey;
+          return false;
+        }
+        messages.value = history.data.map(hydrateHistoryMessage);
+      }
+      historyError.value = null;
+      error.value = null;
+      return true;
+    } finally {
+      historySaving.value = false;
+    }
+  }
+
+  async function clearConversations(conversationIds: readonly string[]): Promise<boolean> {
+    const uniqueIds = [...new Set(conversationIds.map((id) => id.trim()).filter(Boolean))];
+    if (busy.value || execBusy.value || historySaving.value || uniqueIds.length === 0) return false;
+    historySaving.value = true;
+    try {
+      const clearSet = new Set(uniqueIds);
+      if (!isTauriRuntime()) {
+        const now = Date.now();
+        let matched = false;
+        conversations.value = conversations.value.map((conversation) => {
+          if (!clearSet.has(conversation.id)) return conversation;
+          matched = true;
+          browserHistories.set(conversation.id, []);
+          return { ...conversation, messageCount: 0, updatedAtMs: now };
+        });
+        if (!matched) return false;
+        if (clearSet.has(activeConversationId.value)) {
+          messages.value = [];
+          clearSessionApprovals();
+        }
+        historyError.value = null;
+        error.value = null;
+        return true;
+      }
+      const result = await clearAssistantConversations(uniqueIds);
+      if (!result.ok) {
+        historyError.value = result.error.messageKey;
+        return false;
+      }
+      conversations.value = result.data.conversations;
+      activeConversationId.value = result.data.activeConversationId;
+      if (clearSet.has(activeConversationId.value)) {
+        messages.value = [];
+        clearSessionApprovals();
+      }
+      historyError.value = null;
+      error.value = null;
+      return true;
+    } finally {
+      historySaving.value = false;
+    }
+  }
+
   return {
     provider,
     messages,
@@ -1013,15 +1264,18 @@ export const useAssistantStore = defineStore('assistant', () => {
     toggleTargetSession,
     selectAllConnectedTargets,
     send,
+    continueMessage,
     cancel,
     approveExecAction,
     denyExecAction,
     clearSessionApprovals,
     setExecPolicy,
     clearConversation,
+    clearConversations,
     createConversation,
     selectConversation,
     renameConversation,
     deleteConversation,
+    deleteConversations,
   };
 });
