@@ -237,11 +237,20 @@ defineExpose({ save, reset });
       </div>
     </div>
 
-    <div class="setting-row assistant-settings-consent">
-      <div>
-        <strong>{{ t('settings.assistantConsent') }}</strong>
-        <small>{{ t('assistant.providerRecipient', { endpoint: providerDestination || t('settings.assistantNotConfigured') }) }}</small>
-        <small>{{ t('assistant.providerPrivacyNotice') }}</small>
+    <div
+      class="assistant-settings-consent"
+      :class="{ granted: assistant.provider.configured && assistant.provider.externalDataConsent }"
+    >
+      <div class="assistant-consent-copy">
+        <span class="assistant-consent-icon" aria-hidden="true">
+          <ShieldCheck v-if="assistant.provider.configured && assistant.provider.externalDataConsent" :size="14" />
+          <ShieldAlert v-else :size="14" />
+        </span>
+        <div class="assistant-consent-text">
+          <strong>{{ t('settings.assistantConsent') }}</strong>
+          <small class="assistant-consent-recipient mono">{{ t('assistant.providerRecipient', { endpoint: providerDestination || t('settings.assistantNotConfigured') }) }}</small>
+          <small>{{ t('assistant.providerPrivacyNotice') }}</small>
+        </div>
       </div>
       <label class="switch" :class="{ disabled: !assistant.provider.configured || consentSaving || saving }">
         <input
@@ -261,7 +270,7 @@ defineExpose({ save, reset });
         'mcp-full-access-row': props.execPolicy === 'full_access',
       }"
     >
-      <div>
+      <div class="mcp-access-header">
         <strong>{{ t('settings.assistantExecPolicy') }}</strong>
         <small>{{ t('settings.assistantExecPolicyHelp') }}</small>
       </div>
@@ -274,8 +283,12 @@ defineExpose({ save, reset });
           :aria-checked="props.execPolicy === 'read_only'"
           @click="chooseExecPolicy('read_only')"
         >
-          <ShieldCheck :size="13" />
-          <span><strong>{{ t('assistant.execPolicyReadOnly') }}</strong><small>{{ t('assistant.execPolicyReadOnlyHelp') }}</small></span>
+          <span class="mcp-access-option-head">
+            <span class="mcp-access-option-icon" aria-hidden="true"><ShieldCheck :size="13" /></span>
+            <strong>{{ t('assistant.execPolicyReadOnly') }}</strong>
+            <span class="mcp-access-radio" aria-hidden="true" />
+          </span>
+          <small>{{ t('assistant.execPolicyReadOnlyHelp') }}</small>
         </button>
         <button
           type="button"
@@ -285,8 +298,12 @@ defineExpose({ save, reset });
           :aria-checked="props.execPolicy === 'non_destructive'"
           @click="chooseExecPolicy('non_destructive')"
         >
-          <ShieldAlert :size="13" />
-          <span><strong>{{ t('assistant.execPolicyNonDestructive') }}</strong><small>{{ t('assistant.execPolicyNonDestructiveHelp') }}</small></span>
+          <span class="mcp-access-option-head">
+            <span class="mcp-access-option-icon" aria-hidden="true"><ShieldAlert :size="13" /></span>
+            <strong>{{ t('assistant.execPolicyNonDestructive') }}</strong>
+            <span class="mcp-access-radio" aria-hidden="true" />
+          </span>
+          <small>{{ t('assistant.execPolicyNonDestructiveHelp') }}</small>
         </button>
         <button
           type="button"
@@ -296,8 +313,12 @@ defineExpose({ save, reset });
           :aria-checked="props.execPolicy === 'full_access'"
           @click="chooseExecPolicy('full_access')"
         >
-          <AlertTriangle :size="13" />
-          <span><strong>{{ t('assistant.execPolicyFullAccess') }}</strong><small>{{ t('assistant.execPolicyFullAccessHelp') }}</small></span>
+          <span class="mcp-access-option-head">
+            <span class="mcp-access-option-icon" aria-hidden="true"><AlertTriangle :size="13" /></span>
+            <strong>{{ t('assistant.execPolicyFullAccess') }}</strong>
+            <span class="mcp-access-radio" aria-hidden="true" />
+          </span>
+          <small>{{ t('assistant.execPolicyFullAccessHelp') }}</small>
         </button>
       </div>
     </div>

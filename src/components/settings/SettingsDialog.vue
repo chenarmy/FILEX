@@ -6,11 +6,13 @@ import {
   Copy,
   Cpu,
   Database,
+  Download,
   ExternalLink,
   FolderOpen,
   Keyboard,
   Palette,
   RefreshCw,
+  RotateCcw,
   Server,
   Settings,
   ShieldAlert,
@@ -114,6 +116,17 @@ async function copyProjectLink(url: string): Promise<void> {
     ui.notify(t('settings.linkCopied', { url }));
   } catch {
     ui.notify(t('terminal.copyFailed'));
+  }
+}
+
+async function copyDataDirectory(): Promise<void> {
+  const dir = runtimePaths.value?.dataDirectory;
+  if (!dir) return;
+  try {
+    await navigator.clipboard.writeText(dir);
+    ui.notify(t('settings.dataDirectoryCopied'));
+  } catch {
+    ui.notify(t('fileMenu.pathCopyFailed'));
   }
 }
 
@@ -801,7 +814,7 @@ onMounted(async () => {
               <label class="switch"><input v-model="draft.mcpEnabled" type="checkbox" @change="handleMcpEnabledChange"><span /></label>
             </div>
             <div class="setting-row mcp-access-row" :class="{ 'mcp-non-destructive-row': mcpNonDestructive, 'mcp-full-access-row': mcpFullAccess }">
-              <div>
+              <div class="mcp-access-header">
                 <strong>{{ t('settings.mcpAccessMode') }}</strong>
                 <small>{{ t('settings.mcpAccessModeHelp') }}</small>
               </div>
@@ -814,8 +827,12 @@ onMounted(async () => {
                   :aria-checked="draft.mcpAccessMode === 'read_only'"
                   @click="chooseMcpAccessMode('read_only')"
                 >
-                  <ShieldCheck :size="13" />
-                  <span><strong>{{ t('settings.mcpAccessReadOnly') }}</strong><small>{{ t('settings.mcpAccessReadOnlyHelp') }}</small></span>
+                  <span class="mcp-access-option-head">
+                    <span class="mcp-access-option-icon" aria-hidden="true"><ShieldCheck :size="13" /></span>
+                    <strong>{{ t('settings.mcpAccessReadOnly') }}</strong>
+                    <span class="mcp-access-radio" aria-hidden="true" />
+                  </span>
+                  <small>{{ t('settings.mcpAccessReadOnlyHelp') }}</small>
                 </button>
                 <button
                   type="button"
@@ -825,8 +842,12 @@ onMounted(async () => {
                   :aria-checked="mcpNonDestructive"
                   @click="chooseMcpAccessMode('non_destructive')"
                 >
-                  <ShieldAlert :size="13" />
-                  <span><strong>{{ t('settings.mcpAccessNonDestructive') }}</strong><small>{{ t('settings.mcpAccessNonDestructiveHelp') }}</small></span>
+                  <span class="mcp-access-option-head">
+                    <span class="mcp-access-option-icon" aria-hidden="true"><ShieldAlert :size="13" /></span>
+                    <strong>{{ t('settings.mcpAccessNonDestructive') }}</strong>
+                    <span class="mcp-access-radio" aria-hidden="true" />
+                  </span>
+                  <small>{{ t('settings.mcpAccessNonDestructiveHelp') }}</small>
                 </button>
                 <button
                   type="button"
@@ -836,8 +857,12 @@ onMounted(async () => {
                   :aria-checked="mcpFullAccess"
                   @click="chooseMcpAccessMode('full_access')"
                 >
-                  <AlertTriangle :size="13" />
-                  <span><strong>{{ t('settings.mcpAccessFull') }}</strong><small>{{ t('settings.mcpAccessFullHelp') }}</small></span>
+                  <span class="mcp-access-option-head">
+                    <span class="mcp-access-option-icon" aria-hidden="true"><AlertTriangle :size="13" /></span>
+                    <strong>{{ t('settings.mcpAccessFull') }}</strong>
+                    <span class="mcp-access-radio" aria-hidden="true" />
+                  </span>
+                  <small>{{ t('settings.mcpAccessFullHelp') }}</small>
                 </button>
               </div>
             </div>
@@ -974,13 +999,110 @@ onMounted(async () => {
             </div>
           </section>
 
-          <section v-else-if="activeSection === 'storage'">
+          <section v-else-if="activeSection === 'storage'" class="storage-settings-panel">
             <h2>{{ t('settings.storage') }}</h2>
-            <div class="setting-row"><div><strong>{{ t('settings.dataDirectory') }}</strong><small>{{ t('settings.localData') }}</small></div><input :value="runtimeDataDirectory" readonly></div>
-            <div class="setting-row"><div><strong>{{ t('settings.automaticBackup') }}</strong><small>{{ t('settings.automaticBackupHelp') }}</small></div><select v-model="draft.backupSchedule"><option value="daily">{{ t('settings.daily') }}</option><option value="weekly">{{ t('settings.weekly') }}</option><option value="off">{{ t('settings.off') }}</option></select></div>
-            <div class="setting-row"><div><strong>{{ t('settings.backupNow') }}</strong><small>{{ t('settings.backupHelp') }}</small></div><button type="button" class="button" :disabled="maintenanceBusy" @click="runMaintenance('backup')">{{ t('settings.createBackup') }}</button></div>
-            <div class="setting-row"><div><strong>{{ t('settings.restoreBackup') }}</strong><small>{{ t('settings.restoreBackupHelp') }}</small></div><div class="setting-control-group"><input v-model="backupRestorePath" type="text" spellcheck="false" :aria-label="t('settings.backupPathLabel')" :placeholder="t('settings.backupPathPlaceholder')"><button type="button" class="button" :disabled="maintenanceBusy" @click="chooseBackupFile"><FolderOpen :size="14" aria-hidden="true" />{{ t('settings.chooseBackupFile') }}</button></div></div>
-            <div class="setting-row"><div><strong>{{ t('settings.restoreBackup') }}</strong></div><button type="button" class="button danger" :disabled="maintenanceBusy || !backupRestorePath.trim()" @click="runBackupRestore">{{ t('settings.restoreBackup') }}</button></div>
+            <p>{{ t('settings.storageHelp') }}</p>
+
+            <div class="storage-card">
+              <div class="storage-card-row storage-path-row">
+                <div class="storage-card-copy">
+                  <strong>{{ t('settings.dataDirectory') }}</strong>
+                  <small>{{ t('settings.localData') }}</small>
+                </div>
+                <div class="storage-path-field">
+                  <input
+                    class="mono"
+                    :value="runtimeDataDirectory"
+                    :title="runtimeDataDirectory"
+                    :aria-label="t('settings.dataDirectory')"
+                    readonly
+                  >
+                  <button
+                    type="button"
+                    class="button"
+                    :disabled="!runtimePaths?.dataDirectory"
+                    :title="t('fileMenu.copyPath')"
+                    @click="copyDataDirectory"
+                  >
+                    <Copy :size="13" aria-hidden="true" />
+                    <span>{{ t('assistant.copy') }}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="storage-card-row">
+                <div class="storage-card-copy">
+                  <strong>{{ t('settings.automaticBackup') }}</strong>
+                  <small>{{ t('settings.automaticBackupHelp') }}</small>
+                </div>
+                <div class="segmented storage-schedule-segmented" role="group" :aria-label="t('settings.automaticBackup')">
+                  <button type="button" :aria-pressed="draft.backupSchedule === 'daily'" @click="draft.backupSchedule = 'daily'">{{ t('settings.daily') }}</button>
+                  <button type="button" :aria-pressed="draft.backupSchedule === 'weekly'" @click="draft.backupSchedule = 'weekly'">{{ t('settings.weekly') }}</button>
+                  <button type="button" :aria-pressed="draft.backupSchedule === 'off'" @click="draft.backupSchedule = 'off'">{{ t('settings.off') }}</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="storage-card">
+              <div class="storage-card-row">
+                <div class="storage-card-leading">
+                  <span class="storage-card-icon" aria-hidden="true"><Database :size="15" /></span>
+                  <div class="storage-card-copy">
+                    <strong>{{ t('settings.backupNow') }}</strong>
+                    <small>{{ t('settings.backupHelp') }}</small>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="button storage-action-button"
+                  :disabled="maintenanceBusy"
+                  @click="runMaintenance('backup')"
+                >
+                  <Download :size="13" aria-hidden="true" />
+                  <span>{{ t('settings.createBackup') }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="storage-card storage-restore-card">
+              <div class="storage-card-row storage-restore-row">
+                <div class="storage-card-leading">
+                  <span class="storage-card-icon danger" aria-hidden="true"><RotateCcw :size="15" /></span>
+                  <div class="storage-card-copy">
+                    <strong>{{ t('settings.restoreBackup') }}</strong>
+                    <small>{{ t('settings.restoreBackupHelp') }}</small>
+                  </div>
+                </div>
+                <div class="storage-restore-controls">
+                  <input
+                    v-model="backupRestorePath"
+                    type="text"
+                    class="mono"
+                    spellcheck="false"
+                    :aria-label="t('settings.backupPathLabel')"
+                    :placeholder="t('settings.backupPathPlaceholder')"
+                  >
+                  <button
+                    type="button"
+                    class="button"
+                    :disabled="maintenanceBusy"
+                    @click="chooseBackupFile"
+                  >
+                    <FolderOpen :size="13" aria-hidden="true" />
+                    <span>{{ t('settings.chooseBackupFile') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="button danger"
+                    :disabled="maintenanceBusy || !backupRestorePath.trim()"
+                    @click="runBackupRestore"
+                  >
+                    <RotateCcw :size="13" aria-hidden="true" />
+                    <span>{{ t('settings.restoreBackup') }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </section>
 
           <section v-else-if="activeSection === 'updates'">

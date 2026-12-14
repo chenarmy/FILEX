@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.1.39] - 2026-12-14
+
+### Changed
+
+- **Settings Dialog Visual Polish (AI Assistant, MCP Permissions & Storage/Backup) / 设置弹窗视觉与布局美化（AI 助手、MCP 权限与存储备份）** (`src/components/settings/AssistantSettingsPanel.vue`, `src/components/settings/SettingsDialog.vue`, `src/styles/workbench.css`, `src/i18n/locales/zh-CN.ts`, `src/i18n/locales/en-US.ts`):
+  - Rebuilt the **Allow sending selected data** (`允许外发所选数据`) consent card with `minmax(0, 1fr) auto` layout, a status icon badge, a monospace recipient pill, and calm card elevation once consent is granted.
+  - Redesigned the shared 3-tier permission selector in both **AI Assistant** (`AI 聊天窗口命令执行权限`) and **MCP Diagnostics** (`MCP 访问权限`) into a recessed rounded card group with three equal-height radio cards, single-line icon + title + radio-dot headers, full-width descriptions, and quiet neutral unselected surfaces.
+  - Grouped **Storage & Backup** (`存储与备份`) into structured cards: a full-width monospace data directory field with one-click copy, a 3-way segmented control (`Daily` / `Weekly` / `Off`) for automatic backup, a naturally sized manual backup button, and a unified **Restore backup** card combining path input, file picker, and destructive restore action without duplicate labels.
+
 ## [0.1.38] - 2026-12-10
 
 ### Added
