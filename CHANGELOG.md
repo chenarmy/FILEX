@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.1.40] - 2026-12-25
+
+### Fixed
+
+- **Context Menu Layout, Submenu Clipping & Direct External Editor Action / 右键菜单布局裁切修复与「打开方式 -> 外部编辑器」直达入口** (`src/domain/contextMenuPosition.ts`, `src/components/files/FileContextMenu.vue`, `src/components/connections/ConnectionContextMenu.vue`, `src/styles/workbench.css`, `src/styles/hig-theme.css`, `tests/externalEditorsAndContextMenu.test.ts`):
+  - Moved `.file-context-submenu` out of scrollable `.file-context-menu` containers into sibling `position: fixed` layers with viewport-aware LTR/RTL flipping and clamping, eliminating horizontal scroll shift and right-edge clipping at larger UI font sizes.
+  - Replaced rigid menu widths with bounded `max-content` sizing, prevented flex shrinking of menu items/separators, added hover-out and scroll synchronization, and added a direct **External editor** (`外部编辑器`) action under **Open with** (`打开方式`).
+- **External Editor Re-open & Windows Path Launching (`winc.exe`, `.cmd`/`.bat`) / 外部编辑器重复打开无响应与 Windows 路径启动修复** (`src/stores/externalEditors.ts`, `src/components/files/FileBrowserPanel.vue`, `src-tauri/src/external_editor.rs`, `tests/externalEditorsAndContextMenu.test.ts`):
+  - Removed the silent no-op short-circuit in both `useExternalEditorsStore.openRemote` and Rust `open_remote_file_in_editor` so opening an already-watched or synced remote file re-launches the configured external editor without resetting pending local-change tracking (and cleanly recreates stale or missing temp copies).
+  - Stripped Windows `\\?\` verbatim prefixes in `normalize_editor_path` and `launch_editor`, and applied `CREATE_NO_WINDOW` only for `.cmd`/`.bat` wrappers.
+
 ## [0.1.39] - 2026-12-14
 
 ### Changed

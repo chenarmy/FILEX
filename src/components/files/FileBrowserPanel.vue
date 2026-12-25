@@ -1241,12 +1241,16 @@ async function openPaneEntry(entry: LocalFileEntry | RemoteFileEntry, pane: 'loc
   }
   if (settings.value.textEditorPreference === 'external') {
     if (pane === 'remote') {
+      if (!sessions.activeSessionId) return;
       await externalEditors.openRemote(
-        sessions.activeSessionId as string,
+        sessions.activeSessionId,
         entry.path,
         'preference',
       );
     } else {
+      if (!settings.value.externalEditorPath && !await externalEditors.configureExternalEditor()) {
+        return;
+      }
       const result = await openLocalFileExternally(entry.path, settings.value.externalEditorPath);
       if (!result.ok) ui.notify(t(result.error.messageKey as Parameters<typeof t>[0]));
     }
@@ -1365,6 +1369,30 @@ async function copyContextPath(): Promise<void> {
   }
 }
 
+async function openContextWithExternalEditor(): Promise<void> {
+  const target = fileMenu.value;
+  if (!target?.entry || target.entry.isDirectory) return;
+  let targetPath = target.entry.path;
+  if (target.entry.isSymlink) {
+    const resolved = await resolvePaneSymlinkTarget(target.entry, target.pane);
+    if (!resolved || resolved.targetKind !== 'file') {
+      if (resolved) ui.notify(t('errors.symlinkTargetUnavailable'));
+      return;
+    }
+    targetPath = resolved.targetPath;
+  }
+  if (target.pane === 'remote') {
+    if (!sessions.activeSessionId) return;
+    await externalEditors.openRemote(sessions.activeSessionId, targetPath, 'external');
+    return;
+  }
+  if (!settings.value.externalEditorPath && !await externalEditors.configureExternalEditor()) {
+    return;
+  }
+  const result = await openLocalFileExternally(targetPath, settings.value.externalEditorPath);
+  if (!result.ok) ui.notify(t(result.error.messageKey as Parameters<typeof t>[0]));
+}
+
 async function openContextWithSystemAssociation(): Promise<void> {
   const target = fileMenu.value;
   if (!target?.entry || target.entry.isDirectory) return;
@@ -1421,6 +1449,9 @@ async function runFileMenuAction(action: string): Promise<void> {
       return;
     case 'openTextEditor':
       if (target.entry) await openEntryInEditor(target.entry, target.pane);
+      return;
+    case 'openExternalEditor':
+      await openContextWithExternalEditor();
       return;
     case 'openSystem':
       await openContextWithSystemAssociation();

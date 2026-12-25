@@ -7663,7 +7663,12 @@ body.is-resizing-columns * {
   position: fixed;
   z-index: 90;
   display: flex;
-  width: 212px;
+  min-width: 212px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overflow-x: hidden;
   flex-direction: column;
   gap: 1px;
   padding: 4px;
@@ -7678,6 +7683,8 @@ body.is-resizing-columns * {
 .file-context-submenu > button {
   position: relative;
   display: flex;
+  flex: 0 0 auto;
+  width: 100%;
   min-height: 24px;
   height: auto;
   align-items: center;
@@ -7690,9 +7697,17 @@ body.is-resizing-columns * {
   font-size: 0.8571rem;
   line-height: 1.25;
   text-align: start;
+  white-space: nowrap;
   transition:
     background-color var(--duration-micro) var(--ease-arco),
     color var(--duration-micro) var(--ease-arco);
+}
+
+.file-context-menu > button > span,
+.file-context-submenu > button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .file-context-menu > button svg:first-child,
@@ -7703,6 +7718,7 @@ body.is-resizing-columns * {
 
 .file-context-menu > button svg:last-child:not(:first-child),
 .file-context-submenu > button svg:last-child:not(:first-child) {
+  flex: 0 0 auto;
   margin-inline-start: auto;
   opacity: 0.6;
 }
@@ -7747,20 +7763,24 @@ body.is-resizing-columns * {
 }
 
 .file-context-separator {
+  flex: 0 0 auto;
   height: 1px;
   margin: 3px 4px;
   background: hsl(var(--border));
 }
 
 .file-context-submenu {
-  position: absolute;
-  z-index: 1;
+  position: fixed;
+  z-index: 91;
   display: flex;
-  width: 204px;
+  min-width: 196px;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overflow-x: hidden;
   flex-direction: column;
   gap: 1px;
-  inset-block-start: 22px;
-  inset-inline-start: calc(100% - 3px);
   padding: 5px;
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius-popover);
@@ -7768,12 +7788,8 @@ body.is-resizing-columns * {
   box-shadow: var(--shadow-popover);
 }
 
-.file-context-submenu.left {
-  inset-inline-start: auto;
-  inset-inline-end: calc(100% - 3px);
-}
-
 .file-context-note {
+  flex: 0 0 auto;
   padding: 4px 7px 2px;
   color: hsl(var(--muted-foreground));
   font-size: 0.6875rem;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   Check,
   ChevronDown,
@@ -13,6 +13,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-vue-next';
+import { clampMenuPosition, computeSubmenuPosition } from '@/domain/contextMenuPosition';
 import { t } from '@/i18n';
 import { DEFAULT_CONNECTION_GROUP } from '@/stores/connections';
 import type { UnifiedConnectionItem } from '@/domain/unifiedConnections';
@@ -59,32 +60,53 @@ const emit = defineEmits<{
 }>();
 
 const menu = ref<HTMLElement | null>(null);
+const submenuEl = ref<HTMLElement | null>(null);
 const position = ref({ x: props.position.x, y: props.position.y });
 const moveSubmenuOpen = ref(false);
-const submenuOnLeft = ref(false);
-const submenuTop = ref(22);
+const submenuPosition = ref({ x: 0, y: 0 });
 let submenuOpener: HTMLElement | null = null;
+
+function positionSubmenu(): void {
+  const menuElement = menu.value;
+  const opener = submenuOpener;
+  if (!menuElement || !opener) return;
+  const menuRect = menuElement.getBoundingClientRect();
+  const openerRect = opener.getBoundingClientRect();
+  const submenuRect = submenuEl.value?.getBoundingClientRect();
+  const rtl = getComputedStyle(menuElement).direction === 'rtl';
+  submenuPosition.value = computeSubmenuPosition({
+    menuRect,
+    openerRect,
+    submenuSize: {
+      width: submenuRect?.width || 210,
+      height: submenuRect?.height || 140,
+    },
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    rtl,
+  });
+}
 
 function clampPosition(): void {
   const element = menu.value;
   if (!element) return;
   const rect = element.getBoundingClientRect();
-  position.value = {
-    x: Math.max(6, Math.min(props.position.x, window.innerWidth - rect.width - 6)),
-    y: Math.max(6, Math.min(props.position.y, window.innerHeight - rect.height - 6)),
-  };
+  position.value = clampMenuPosition(
+    props.position,
+    { width: rect.width, height: rect.height },
+    { width: window.innerWidth, height: window.innerHeight },
+  );
+  if (moveSubmenuOpen.value) positionSubmenu();
 }
 
 function openMoveSubmenu(opener: EventTarget | null, focusFirst = true): void {
   moveSubmenuOpen.value = true;
   submenuOpener = opener instanceof HTMLElement ? opener : null;
-  const rect = menu.value?.getBoundingClientRect();
-  submenuOnLeft.value = Boolean(rect && rect.right + 214 > window.innerWidth);
-  submenuTop.value = opener instanceof HTMLElement ? opener.offsetTop : 22;
-  if (!focusFirst) return;
+  positionSubmenu();
   void nextTick(() => {
-    const items = menu.value?.querySelectorAll<HTMLElement>(
-      '.file-context-submenu [role="menuitem"]:not(:disabled), .file-context-submenu [role="menuitemradio"]:not(:disabled)',
+    positionSubmenu();
+    if (!focusFirst) return;
+    const items = submenuEl.value?.querySelectorAll<HTMLElement>(
+      '[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)',
     );
     items?.[0]?.focus();
   });
@@ -92,6 +114,27 @@ function openMoveSubmenu(opener: EventTarget | null, focusFirst = true): void {
 
 function closeSubmenu(): void {
   moveSubmenuOpen.value = false;
+  submenuOpener = null;
+}
+
+function handleMenuMouseOver(event: MouseEvent): void {
+  if (!moveSubmenuOpen.value) return;
+  const target = event.target instanceof HTMLElement
+    ? event.target.closest<HTMLElement>('[role="menuitem"]')
+    : null;
+  if (!target || target.dataset.submenu === 'moveToGroup') return;
+  closeSubmenu();
+}
+
+function handleMenuScroll(): void {
+  if (!moveSubmenuOpen.value || !submenuOpener || !menu.value) return;
+  const menuRect = menu.value.getBoundingClientRect();
+  const openerRect = submenuOpener.getBoundingClientRect();
+  if (openerRect.bottom < menuRect.top || openerRect.top > menuRect.bottom) {
+    closeSubmenu();
+    return;
+  }
+  positionSubmenu();
 }
 
 function run(action: ConnectionContextAction): void {
@@ -108,8 +151,9 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     event.preventDefault();
     if (moveSubmenuOpen.value) {
+      const opener = submenuOpener;
       closeSubmenu();
-      submenuOpener?.focus();
+      opener?.focus();
     } else {
       emit('close');
     }
@@ -117,11 +161,12 @@ function onKeydown(event: KeyboardEvent): void {
   }
 
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const inSubmenu = Boolean(active?.closest('.file-context-submenu'));
+  const inSubmenu = Boolean(active && submenuEl.value?.contains(active));
   if (inSubmenu && event.key === 'ArrowLeft') {
     event.preventDefault();
+    const opener = submenuOpener;
     closeSubmenu();
-    submenuOpener?.focus();
+    opener?.focus();
     return;
   }
   if (!inSubmenu && event.key === 'ArrowRight' && active?.dataset.submenu === 'moveToGroup') {
@@ -131,7 +176,7 @@ function onKeydown(event: KeyboardEvent): void {
   }
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();
-  const scope = inSubmenu ? active?.closest<HTMLElement>('.file-context-submenu') ?? null : menu.value;
+  const scope = inSubmenu ? submenuEl.value : menu.value;
   const items = focusItems(
     scope,
     inSubmenu
@@ -151,13 +196,25 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function onPointerDown(event: PointerEvent): void {
-  if (event.target instanceof Node && menu.value?.contains(event.target)) return;
+  if (event.target instanceof Node && (menu.value?.contains(event.target) || submenuEl.value?.contains(event.target))) {
+    return;
+  }
   emit('close');
 }
 
 function onWindowBlur(): void {
   emit('close');
 }
+
+watch(
+  () => props.position,
+  (next) => {
+    closeSubmenu();
+    position.value = { x: next.x, y: next.y };
+    void nextTick(clampPosition);
+  },
+  { deep: true },
+);
 
 onMounted(() => {
   void nextTick(() => {
@@ -185,6 +242,9 @@ onBeforeUnmount(() => {
       role="menu"
       :style="{ left: `${position.x}px`, top: `${position.y}px` }"
       @keydown="onKeydown"
+      @mouseover="handleMenuMouseOver"
+      @scroll="handleMenuScroll"
+      @pointerdown.stop
       @contextmenu.prevent
     >
       <template v-if="target.kind === 'profile'">
@@ -219,30 +279,6 @@ onBeforeUnmount(() => {
         <button type="button" role="menuitem" class="danger" :disabled="busy" @click="run({ type: 'deleteProfile', profile: target.profile })">
           <Trash2 :size="13" /><span>{{ t('nav.contextDelete') }}</span>
         </button>
-
-        <div
-          v-if="moveSubmenuOpen"
-          class="file-context-submenu"
-          :class="{ left: submenuOnLeft }"
-          role="menu"
-          :style="{ top: `${submenuTop}px` }"
-        >
-          <button
-            v-for="groupName in groups"
-            :key="groupName"
-            type="button"
-            role="menuitemradio"
-            :aria-checked="target.profile.group === groupName"
-            @click="run({ type: 'moveToGroup', profile: target.profile, group: groupName })"
-          >
-            <span class="truncate">{{ groupName }}</span>
-            <Check v-if="target.profile.group === groupName" :size="13" class="menu-check-icon" />
-          </button>
-          <div class="file-context-separator" role="separator" />
-          <button type="button" role="menuitem" @click="run({ type: 'newGroupAndMove', profile: target.profile })">
-            <FolderPlus :size="13" /><span>{{ t('nav.groupNewAndMove') }}</span>
-          </button>
-        </div>
       </template>
 
       <template v-else-if="target.kind === 'unifiedProfile'">
@@ -272,26 +308,6 @@ onBeforeUnmount(() => {
         <button type="button" role="menuitem" class="danger" :disabled="busy" @click="run({ type: 'deleteUnified', item: target.item })">
           <Trash2 :size="13" /><span>{{ t('nav.contextDelete') }}</span>
         </button>
-
-        <div
-          v-if="moveSubmenuOpen"
-          class="file-context-submenu"
-          :class="{ left: submenuOnLeft }"
-          role="menu"
-          :style="{ top: `${submenuTop}px` }"
-        >
-          <button
-            v-for="groupName in groups"
-            :key="groupName"
-            type="button"
-            role="menuitemradio"
-            :aria-checked="target.item.group === groupName"
-            @click="run({ type: 'moveUnifiedToGroup', item: target.item, group: groupName })"
-          >
-            <span class="truncate">{{ groupName }}</span>
-            <Check v-if="target.item.group === groupName" :size="13" class="menu-check-icon" />
-          </button>
-        </div>
       </template>
 
       <template v-else-if="target.kind === 'quickProfile'">
@@ -345,6 +361,56 @@ onBeforeUnmount(() => {
           <ChevronRight :size="13" /><span>{{ t('nav.groupCollapseAll') }}</span>
         </button>
       </template>
+    </div>
+
+    <div
+      v-if="moveSubmenuOpen && target.kind === 'profile'"
+      ref="submenuEl"
+      class="file-context-submenu"
+      role="menu"
+      :style="{ left: `${submenuPosition.x}px`, top: `${submenuPosition.y}px` }"
+      @keydown="onKeydown"
+      @pointerdown.stop
+      @contextmenu.prevent
+    >
+      <button
+        v-for="groupName in groups"
+        :key="groupName"
+        type="button"
+        role="menuitemradio"
+        :aria-checked="target.profile.group === groupName"
+        @click="run({ type: 'moveToGroup', profile: target.profile, group: groupName })"
+      >
+        <span class="truncate">{{ groupName }}</span>
+        <Check v-if="target.profile.group === groupName" :size="13" class="menu-check-icon" />
+      </button>
+      <div class="file-context-separator" role="separator" />
+      <button type="button" role="menuitem" @click="run({ type: 'newGroupAndMove', profile: target.profile })">
+        <FolderPlus :size="13" /><span>{{ t('nav.groupNewAndMove') }}</span>
+      </button>
+    </div>
+
+    <div
+      v-else-if="moveSubmenuOpen && target.kind === 'unifiedProfile'"
+      ref="submenuEl"
+      class="file-context-submenu"
+      role="menu"
+      :style="{ left: `${submenuPosition.x}px`, top: `${submenuPosition.y}px` }"
+      @keydown="onKeydown"
+      @pointerdown.stop
+      @contextmenu.prevent
+    >
+      <button
+        v-for="groupName in groups"
+        :key="groupName"
+        type="button"
+        role="menuitemradio"
+        :aria-checked="target.item.group === groupName"
+        @click="run({ type: 'moveUnifiedToGroup', item: target.item, group: groupName })"
+      >
+        <span class="truncate">{{ groupName }}</span>
+        <Check v-if="target.item.group === groupName" :size="13" class="menu-check-icon" />
+      </button>
     </div>
   </Teleport>
 </template>

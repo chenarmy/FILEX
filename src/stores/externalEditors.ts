@@ -67,8 +67,7 @@ export const useExternalEditorsStore = defineStore('external-editors', () => {
     const existing = sessions.value.find(
       (session) => session.sessionId === sessionId && session.remotePath === remotePath,
     );
-    if (existing) {
-      if (existing.state === 'watching' || existing.state === 'synced') return true;
+    if (existing && existing.state !== 'watching' && existing.state !== 'synced') {
       await close(existing.id);
     }
     let editorPath: string | null = null;
@@ -93,15 +92,22 @@ export const useExternalEditorsStore = defineStore('external-editors', () => {
       ui.notify(t(result.error.messageKey as Parameters<typeof t>[0]));
       return false;
     }
+    const alreadyObserved = observedLocalFiles.has(result.data.id);
     upsert(result.data);
-    await observeLocal(result.data);
+    if (!alreadyObserved) {
+      await observeLocal(result.data);
+    }
     ensurePolling();
     events.record('system', 'EXTERNAL_EDITOR_OPENED', 'info', {
       sessionId,
       remotePath,
       editor: editorPath ? 'external' : 'system',
     });
-    ui.notify(t('externalEditor.opened', { name: result.data.remotePath.split('/').pop() || result.data.remotePath }));
+    ui.notify(
+      mode === 'system'
+        ? t('externalEditor.systemOpened')
+        : t('externalEditor.opened', { name: result.data.remotePath.split('/').pop() || result.data.remotePath }),
+    );
     return true;
   }
 

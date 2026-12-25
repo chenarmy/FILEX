@@ -43,20 +43,42 @@ pub async fn open_remote_file_in_editor(
         Ok(editor) => editor,
         Err(error) => return Ok(OperationResult::failure(error)),
     };
-    let candidates = {
+    let existing = {
         let managed = editors.sessions.lock().await;
-        managed.values().cloned().collect::<Vec<_>>()
+        managed
+            .iter()
+            .map(|(id, record)| (id.clone(), record.clone()))
+            .collect::<Vec<_>>()
     };
-    let mut existing = None;
-    for candidate in candidates {
+    let mut matched_id = None;
+    let mut matched_record = None;
+    for (id, candidate) in existing {
         let record = candidate.lock().await;
         if record.session.session_id == session_id && record.session.remote_path == path {
-            existing = Some(record.session.clone());
+            matched_id = Some(id);
+            matched_record = Some(candidate.clone());
             break;
         }
     }
-    if let Some(existing) = existing {
-        return Ok(OperationResult::success(existing));
+    if let (Some(existing_id), Some(existing_record)) = (matched_id, matched_record) {
+        let stale_local_path = {
+            let record = existing_record.lock().await;
+            let reusable = matches!(
+                record.session.state,
+                ExternalEditorState::Watching | ExternalEditorState::Synced
+            ) && is_existing_regular_file(Path::new(&record.session.local_path))
+                .await;
+            if reusable {
+                return match launch_editor(editor.as_deref(), Path::new(&record.session.local_path))
+                {
+                    Ok(()) => Ok(OperationResult::success(record.session.clone())),
+                    Err(_) => Ok(OperationResult::failure(external_editor_launch_error())),
+                };
+            }
+            record.session.local_path.clone()
+        };
+        editors.sessions.lock().await.remove(&existing_id);
+        let _ = tokio::fs::remove_file(stale_local_path).await;
     }
     if editors.sessions.lock().await.len() >= EXTERNAL_EDITOR_SESSION_LIMIT {
         return Ok(OperationResult::failure(external_editor_limit_error()));
@@ -188,12 +210,20 @@ impl ExternalEditorRuntime {
 }
 
 pub(crate) fn launch_editor(editor: Option<&Path>, local_path: &Path) -> std::io::Result<()> {
-    let mut command = if let Some(editor) = editor {
-        let mut command = Command::new(editor);
-        command.arg(local_path);
+    let local_target = clean_launch_path(local_path);
+    let editor_target = editor.map(clean_launch_path);
+    let mut command = if let Some(ref editor_path) = editor_target {
+        let mut command = Command::new(editor_path);
+        command.arg(&local_target);
+        #[cfg(target_os = "windows")]
+        if is_windows_batch_launcher(editor_path) {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
         command
     } else {
-        default_open_command(local_path)?
+        default_open_command(&local_target)?
     };
     command
         .stdin(Stdio::null())
@@ -201,6 +231,32 @@ pub(crate) fn launch_editor(editor: Option<&Path>, local_path: &Path) -> std::io
         .stderr(Stdio::null())
         .spawn()
         .map(|_| ())
+}
+
+fn clean_launch_path(path: &Path) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        PathBuf::from(crate::clipboard_files::strip_windows_verbatim_prefix(
+            &path.to_string_lossy(),
+        ))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        path.to_path_buf()
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn is_windows_batch_launcher(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
+}
+
+async fn is_existing_regular_file(path: &Path) -> bool {
+    tokio::fs::symlink_metadata(path)
+        .await
+        .is_ok_and(|metadata| !metadata.file_type().is_symlink() && metadata.is_file())
 }
 
 fn default_open_command(path: &Path) -> std::io::Result<Command> {
@@ -251,7 +307,7 @@ pub(crate) async fn normalize_editor_path(
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err(external_editor_path_error());
     }
-    Ok(Some(canonical))
+    Ok(Some(clean_launch_path(&canonical)))
 }
 
 fn unix_time_ms() -> Result<u64, AppError> {
@@ -304,5 +360,78 @@ fn external_editor_error(code: &str, message_key: &str, retryable: bool) -> AppE
         retryable,
         remote_state: RemoteState::Unchanged,
         field: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_launch_path_handles_platform_paths() {
+        #[cfg(target_os = "windows")]
+        {
+            assert_eq!(
+                clean_launch_path(Path::new(r"\\?\D:\winc\winc.exe")),
+                PathBuf::from(r"D:\winc\winc.exe")
+            );
+            assert_eq!(
+                clean_launch_path(Path::new(r"\\?\UNC\server\share\editor.exe")),
+                PathBuf::from(r"\\server\share\editor.exe")
+            );
+            assert_eq!(
+                clean_launch_path(Path::new(r"D:\winc\winc.exe")),
+                PathBuf::from(r"D:\winc\winc.exe")
+            );
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            assert_eq!(
+                clean_launch_path(Path::new("/usr/bin/vim")),
+                PathBuf::from("/usr/bin/vim")
+            );
+        }
+    }
+
+    #[test]
+    fn detects_windows_batch_launchers_case_insensitively() {
+        assert!(is_windows_batch_launcher(Path::new("winc.cmd")));
+        assert!(is_windows_batch_launcher(Path::new(
+            r"D:\winc\bin\winc.BAT"
+        )));
+        assert!(!is_windows_batch_launcher(Path::new(r"D:\winc\winc.exe")));
+        assert!(!is_windows_batch_launcher(Path::new(r"D:\winc\bin\winc")));
+    }
+
+    #[tokio::test]
+    async fn normalize_editor_path_validates_files_and_strips_verbatim_prefix() {
+        assert_eq!(normalize_editor_path(None).await.unwrap(), None);
+        assert!(normalize_editor_path(Some("   ".to_owned())).await.is_err());
+        assert!(
+            normalize_editor_path(Some("bad\0path".to_owned()))
+                .await
+                .is_err()
+        );
+
+        let temp_dir =
+            std::env::temp_dir().join(format!("filex-ext-editor-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&temp_dir).await.unwrap();
+        let temp_file = temp_dir.join("editor.exe");
+        tokio::fs::write(&temp_file, b"").await.unwrap();
+
+        assert!(
+            normalize_editor_path(Some(temp_dir.to_string_lossy().into_owned()))
+                .await
+                .is_err()
+        );
+        let normalized = normalize_editor_path(Some(temp_file.to_string_lossy().into_owned()))
+            .await
+            .unwrap()
+            .expect("expected normalized editor path");
+        #[cfg(target_os = "windows")]
+        assert!(!normalized.to_string_lossy().starts_with(r"\\?\"));
+        assert!(normalized.is_file());
+
+        let _ = tokio::fs::remove_dir_all(&temp_dir).await;
     }
 }
